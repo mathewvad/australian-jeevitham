@@ -262,10 +262,11 @@
         savePrefs();
       });
   }
-  // Turn on. Must start inside the learner's tap, because of the permission question.
-  function pushEnable(){
+  // Turn on. Must start inside the learner's tap, because of the permission question - or be given
+  // the answer to a question already asked in that tap (the sign-up form asks before it saves).
+  function pushEnable(asked){
     if (!pushSupported()) return Promise.reject(new Error('unsupported'));
-    return Promise.resolve(Notification.requestPermission()).then(function(p){
+    return Promise.resolve(asked || Notification.requestPermission()).then(function(p){
       if (p !== 'granted') throw new Error(p === 'denied' ? 'denied' : 'dismissed');
       return swReady();
     }).then(function(reg){
@@ -300,6 +301,8 @@
       });
     }).catch(function(){});
   }
+  // The ticked "Send me reminders and news" box on the sign-up form (not on iPhones outside the Home Screen).
+  function pushOffer(){ return !!TALK_API && pushSupported() && Notification.permission !== 'denied'; }
   function pushError(e){
     var m = e && e.message;
     if (m === 'denied') return 'Notifications are blocked for English Coach on this phone. My account, Settings shows how to allow them.';
@@ -3165,7 +3168,8 @@
         '<label>Your main goal<select id="gl" required>' + options(GOALS, pr.goal) + '</select></label>' +
         '<label>Your mother tongue<select id="nt" required><option value="">Choose…</option>' + Object.keys(NATIVES).map(function(k){ return '<option value="' + k + '"' + ((pr.native || (first && guest && guest.native)) === k ? ' selected' : '') + '>' + esc(NATIVES[k]) + '</option>'; }).join('') + '</select>' +
           '<span class="hint">Explanations and help in the app will be in this language.</span></label>' +
-        (first ? '<label class="check"><input id="ok" type="checkbox" required> I am 18 or older and agree to the <a href="#/terms">Terms</a> and <a href="#/privacy">Privacy policy</a>.</label>' : '') +
+        (first && pushOffer() ? '<label class="check"><input id="pn" type="checkbox" checked> <span>Send me reminders and news (recommended). Your phone will ask you to allow notifications - you can turn them off any time in My account.</span></label>' : '') +
+        (first ? '<label class="check"><input id="ok" type="checkbox" required> <span>I am 18 or older and agree to the <a href="#/terms">Terms</a> and <a href="#/privacy">Privacy policy</a>.</span></label>' : '') +
         '<button class="btn primary" id="sv" type="submit">' + (first ? 'Start practising' : 'Save') + '</button>' +
       '</form>' +
       '<p class="auth-msg" id="msg" role="status"></p>' +
@@ -3182,12 +3186,16 @@
       body.native = app.querySelector('#nt').value;
       if (!body.name || !body.country || !body.field || !body.goal || !body.native || (health && !body.role)) { msg.textContent = 'Please fill in every question.'; return; }
       if (first && !app.querySelector('#ok').checked) { msg.textContent = 'Please tick the box to agree to the Terms and Privacy policy.'; return; }
+      // Notifications box ticked: the phone's question has to come now, inside this tap.
+      var pn = app.querySelector('#pn'), asked = pn && pn.checked ? Promise.resolve(Notification.requestPermission()) : null;
+      if (asked) { prefs.pushAsked = Date.now(); savePrefs(); }
       sv.disabled = true; msg.textContent = '';
       apiFetch(TALK_API + '/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function(r){ return r.json(); })
         .then(function(d){
           if (!d.profile) throw new Error(d.error || 'save');
           saveProfile(Object.assign({ uid: me.uid }, d.profile));
+          if (asked) pushEnable(asked).catch(function(e){ toast(pushError(e)); });
           if (location.hash === '#/' || location.hash === '' ) route(); else location.hash = first || missing ? '#/' : '#/account';
         })
         .catch(function(){ sv.disabled = false; msg.textContent = 'Couldn\'t save - please check your internet and try again.'; });

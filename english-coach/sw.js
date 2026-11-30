@@ -2,25 +2,25 @@
 // the AI coach (a different website) always goes to the network. The Firebase sign-in scripts are
 // kept too, so returning users can open the app offline.
 // Bump VERSION whenever the app's files change, together with the ?v= numbers in index.html.
-const VERSION = 'v52';
+const VERSION = 'v53';
 const CACHE = 'english-coach-' + VERSION;
 const FILES = [
   './',
   'index.html',
-  'app.css?v=52',
-  'lessons.js?v=52',
-  'vocab.js?v=52',
-  'natives.js?v=52',
-  'uk.js?v=52',
-  'in.js?v=52',
-  'course.js?v=52',
-  'interview.js?v=52',
-  'ielts.js?v=52',
-  'oet.js?v=52',
-  'osce.js?v=52',
-  'pte.js?v=52',
-  'help.js?v=52',
-  'app.js?v=52',
+  'app.css?v=53',
+  'lessons.js?v=53',
+  'vocab.js?v=53',
+  'natives.js?v=53',
+  'uk.js?v=53',
+  'in.js?v=53',
+  'course.js?v=53',
+  'interview.js?v=53',
+  'ielts.js?v=53',
+  'oet.js?v=53',
+  'osce.js?v=53',
+  'pte.js?v=53',
+  'help.js?v=53',
+  'app.js?v=53',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
