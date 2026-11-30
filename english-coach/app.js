@@ -120,7 +120,8 @@
     spinner: svg('<path d="M21 12a9 9 0 1 1-9-9"/>'),
     x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
     feedback: svg('<path d="M4 4.5h16v11.5H9l-5 4z"/><path d="M8.5 8.5h7M8.5 12h4.5"/>'),
-    star: svg('<path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.7l6.2-.9z"/>')
+    star: svg('<path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.7l6.2-.9z"/>'),
+    bell: svg('<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.5 7.5 2.5 7.5h-17S6 15 6 9.5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>')
   };
   document.querySelectorAll('[data-icon]').forEach(function(el){ el.innerHTML = I[el.dataset.icon] || ''; });
 
@@ -207,6 +208,192 @@
     document.getElementById('installHide').onclick = function(){ prefs.installHidden = Date.now(); savePrefs(); route(); };
   }
 
+  /* ---------- Notifications (push) ---------- */
+  // Messages from Australian Jeevitham, written by Binu and sent from the worker folder with
+  // `node manage.mjs push`. Signed-in learners turn them on in My account or on the one-time card
+  // (Home, placement test result); the phone asks permission only after that tap. iPhones need the
+  // app on the Home Screen (iOS 16.4+). This phone's push address goes to the server
+  // (/push/subscribe) and sw.js shows the message. VAPID_PUBLIC is the public half of the key pair
+  // in aussie-english-worker/.push-keys.json - if that ever changes, phones re-subscribe on Home.
+  var VAPID_PUBLIC = 'BEjgtZLQOt6okIuo-Nd-ri2ptIF8mObYu3zIWgdj0uxOQP13Crml8IJQKetkMxbeZU9R3DvVDxtTagLfQXek45c';
+  function pushSupported(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  // 'signin' (no account), 'ios-install', 'unsupported', 'denied', 'on' or 'off'.
+  function pushStatus(){
+    if (!TALK_API || !me || !hasAccess()) return 'signin';
+    if (!pushSupported()) return isIOS() && !isInstalled() ? 'ios-install' : 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    var p = prefs.push;
+    return p && p.on && p.uid === me.uid && Notification.permission === 'granted' ? 'on' : 'off';
+  }
+  function b64uBytes(s){
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    var bin = atob(s + '==='.slice((s.length + 3) % 4)), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  // Was this phone's subscription made with our current key?
+  function keyMatches(sub){
+    var k = sub.options && sub.options.applicationServerKey;
+    if (!k) return true;
+    var a = new Uint8Array(k), b = b64uBytes(VAPID_PUBLIC);
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  // The service worker - or an error after 8 seconds (it never comes if it failed to install).
+  function swReady(){
+    return Promise.race([navigator.serviceWorker.ready, new Promise(function(ok, no){ setTimeout(function(){ no(new Error('no_sw')); }, 8000); })]);
+  }
+  function pushSubscribe(reg){
+    return reg.pushManager.getSubscription().then(function(old){
+      if (old && keyMatches(old)) return old;
+      return (old ? old.unsubscribe() : Promise.resolve()).then(function(){
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLIC) });
+      });
+    });
+  }
+  // Gives the server this phone's push address.
+  function pushSend(sub){
+    var j = sub.toJSON();
+    return apiFetch(TALK_API + '/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys }) })
+      .then(function(r){
+        if (!r.ok) throw new Error('server');
+        prefs.push = { on: true, uid: me.uid, endpoint: j.endpoint, synced: Date.now() };
+        savePrefs();
+      });
+  }
+  // Turn on. Must start inside the learner's tap, because of the permission question.
+  function pushEnable(){
+    if (!pushSupported()) return Promise.reject(new Error('unsupported'));
+    return Promise.resolve(Notification.requestPermission()).then(function(p){
+      if (p !== 'granted') throw new Error(p === 'denied' ? 'denied' : 'dismissed');
+      return swReady();
+    }).then(function(reg){
+      return pushSubscribe(reg).then(pushSend).then(function(){
+        // A first notification straight away, so the learner sees what they look like.
+        reg.showNotification('Notifications are on', { body: 'Messages from English Coach will look like this. Tap one to open the app.',
+          icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: 'ec-welcome', data: { url: '#/' } }).catch(function(){});
+      });
+    });
+  }
+  // Turn off on this phone (also when signing out or deleting the account). Takes at most 4 seconds.
+  function pushDisable(){
+    var ep = prefs.push && prefs.push.endpoint;
+    prefs.push = { on: false };
+    savePrefs();
+    if (!pushSupported()) return Promise.resolve();
+    var work = swReady().then(function(reg){ return reg.pushManager.getSubscription(); }).then(function(sub){
+      var endpoint = (sub && sub.endpoint) || ep;
+      var tell = me && endpoint ? apiFetch(TALK_API + '/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: endpoint }) }).catch(function(){}) : null;
+      return Promise.all([tell, sub ? sub.unsubscribe() : null]);
+    }).catch(function(){});
+    return Promise.race([work, new Promise(function(ok){ setTimeout(ok, 4000); })]);
+  }
+  // On Home: keep the server's copy of this phone's address up to date (browsers sometimes renew it).
+  function pushSync(){
+    if (pushStatus() !== 'on') return;
+    swReady().then(function(reg){
+      return reg.pushManager.getSubscription().then(function(sub){
+        var fresh = sub && keyMatches(sub);
+        if (fresh && sub.endpoint === prefs.push.endpoint && Date.now() - (prefs.push.synced || 0) < 7 * 864e5) return;
+        return (fresh ? Promise.resolve(sub) : pushSubscribe(reg)).then(pushSend);
+      });
+    }).catch(function(){});
+  }
+  function pushError(e){
+    var m = e && e.message;
+    if (m === 'denied') return 'Notifications are blocked for English Coach on this phone. My account, Settings shows how to allow them.';
+    if (m === 'dismissed') return 'No problem - you can turn notifications on any time in My account.';
+    return 'Couldn\'t turn on notifications on this phone. Please check your internet and try again, or open the app in Chrome.';
+  }
+  // The one-time invitation (Home and the placement test result). After "Not now", only My account offers it.
+  function pushCard(){
+    if (pushStatus() !== 'off' || prefs.pushAsked) return '';
+    return '<div class="card install push-ask" id="pushAsk"><span class="ic">' + I.bell + '</span>' +
+      '<div class="t"><b>Get messages from English Coach</b><span>News about new lessons and a friendly reminder now and then. Turn them off any time in My account.</span></div>' +
+      '<div class="acts"><button class="btn primary sm" id="pushYes" type="button">Turn on</button>' +
+      '<button class="btn ghost sm" id="pushNo" type="button">Not now</button></div></div>';
+  }
+  function bindPushCard(){
+    var card = document.getElementById('pushAsk');
+    if (!card) return;
+    document.getElementById('pushNo').onclick = function(){ prefs.pushAsked = Date.now(); savePrefs(); card.remove(); };
+    document.getElementById('pushYes').onclick = function(){
+      var b = this;
+      b.disabled = true;
+      prefs.pushAsked = Date.now(); savePrefs();
+      pushEnable().then(function(){
+        card.querySelector('.t').innerHTML = '<b>Notifications are on</b><span>You can turn them off any time in My account.</span>';
+        card.querySelector('.acts').remove();
+      }).catch(function(e){
+        toast(pushError(e));
+        if (e && (e.message === 'denied' || e.message === 'dismissed')) card.remove(); else b.disabled = false;
+      });
+    };
+  }
+  // My account, Settings: On / Off, or what to do when this phone can't (or won't) show them.
+  function pushSettings(){
+    var s = pushStatus(), body;
+    if (s === 'signin') return '';
+    if (s === 'on' || s === 'off') {
+      body = '<div class="chips wrap set-chips">' + [['on', 'On'], ['off', 'Off']].map(function(o){
+          return '<button type="button" class="chip' + (o[0] === s ? ' on' : '') + '" data-push="' + o[0] + '" aria-pressed="' + (o[0] === s) + '">' + o[1] + '</button>';
+        }).join('') + '</div>' +
+        '<p class="set-note" id="pushNote">' + (s === 'on' ? 'You get news and reminders from English Coach on this phone.' : 'Get news about new lessons and a friendly reminder now and then.') + '</p>';
+    } else if (s === 'denied') {
+      body = '<p class="set-note">Notifications are blocked for English Coach on this phone. To allow them, open your phone\'s ' +
+        (isIOS() ? '<b>Settings</b>, then <b>Notifications</b>, <b>English Coach</b>' : '<b>Settings</b>, then <b>Apps</b>, <b>Chrome</b> (or <b>English Coach</b>), <b>Notifications</b>') +
+        ', and turn them on. Then come back here and tap <b>On</b>.</p>';
+    } else if (s === 'ios-install') {
+      body = '<p class="set-note">On iPhone, notifications work once English Coach is on your Home Screen (iOS 16.4 or newer).</p>' +
+        '<button class="btn ghost sm" type="button" id="pushInstall">Show me how</button>';
+    } else {
+      body = '<p class="set-note">This browser can\'t show notifications. Open English Coach in Chrome' + (isIOS() ? ', or update your iPhone to iOS 16.4 or newer' : '') + '.</p>';
+    }
+    return '<div class="card pad set-card" id="pushSet"><h2 class="set-h">Notifications</h2>' + body + '</div>';
+  }
+  function bindPushSettings(){
+    app.querySelectorAll('[data-push]').forEach(function(b){ b.onclick = function(){
+      var want = b.dataset.push, note = document.getElementById('pushNote');
+      if ((want === 'on') === (pushStatus() === 'on')) return;
+      app.querySelectorAll('[data-push]').forEach(function(x){ x.disabled = true; });
+      if (note) note.textContent = want === 'on' ? 'Turning on…' : 'Turning off…';
+      prefs.pushAsked = prefs.pushAsked || Date.now();
+      (want === 'on' ? pushEnable() : pushDisable()).catch(function(e){ toast(pushError(e)); }).then(function(){
+        var card = document.getElementById('pushSet');
+        if (card) { card.outerHTML = pushSettings(); bindPushSettings(); }
+      });
+    }; });
+    var pi = document.getElementById('pushInstall');
+    if (pi) pi.onclick = showInstallHelp;
+  }
+  // Once a day: tell the server this learner practised, so Binu can message people who haven't for a while.
+  function pingActive(){
+    var t = new Date().toISOString().slice(0, 10);
+    if (!TALK_API || !me || !hasAccess() || prefs.activeDay === t + ':' + me.uid) return;
+    prefs.activeDay = t + ':' + me.uid;
+    savePrefs();
+    apiFetch(TALK_API + '/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function(r){ if (!r.ok) throw new Error('active'); })
+      .catch(function(){ prefs.activeDay = ''; savePrefs(); });
+  }
+  // Tapping a notification while the app is open: sw.js asks the page to show that screen.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function(e){
+    var u = e.data && e.data.open;
+    if (typeof u !== 'string' || !/^#\//.test(u)) return;
+    if (location.hash === u) route(); else location.hash = u;
+  });
+  // Opened from a notification ("?pm=<message id>" on the address): counted once for `manage.mjs push-log`.
+  var pushOpenId = null;
+  function notePushOpen(){
+    var m = /[?&]pm=([a-z0-9]{4,20})/.exec(location.hash);
+    if (m) { pushOpenId = m[1]; history.replaceState(null, '', location.href.replace(/[?&]pm=[a-z0-9]+/, '')); }
+    if (!pushOpenId || !me || !TALK_API) return;
+    var id = pushOpenId;
+    pushOpenId = null;
+    apiFetch(TALK_API + '/push/opened', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id }) }).catch(function(){});
+  }
+
   /* ---------- Progress (saved on this device) ---------- */
   var KEY = 'aj-english-v1';
   var state = { done:{}, best:{}, seen:{}, streak:0, lastDay:null, days:{}, vocab:{}, phrases:[] };
@@ -216,6 +403,7 @@
   function dayKey(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function daysAgo(n){ var d = new Date(); d.setDate(d.getDate() - n); return d; }
   function markActive(){
+    pingActive();
     var t = dayKey(new Date());
     if (state.lastDay === t) return;
     state.streak = state.lastDay === dayKey(daysAgo(1)) ? state.streak + 1 : 1;
@@ -1061,7 +1249,7 @@
       '<p class="lede">Speak confident ' + eng().name + ' for life and work in ' + eng().country + ', with a coach that listens and gives you feedback.</p>' +
       (!me && getCode() ? '<a class="card cta signin-cta" href="#/signin"><span class="ic">' + I.check + '</span><span><b>Create your account</b><span>Sign in with Google or email to get your level, the placement test and weekly exams. Access codes will stop working soon.</span></span><span class="chev">' + I.chev + '</span></a>' : '') +
       guestCta('Create your account', 'Unlock conversations with the AI coach, pronunciation scores, natural voices and level exams.') +
-      levelCard() + talkNudgeCard() + installCard() + notice + startCard() + (hasAccess() ? quotaHtml() : '') +
+      levelCard() + talkNudgeCard() + pushCard() + installCard() + notice + startCard() + (hasAccess() ? quotaHtml() : '') +
       planCard() + skillsCard() + fixCard() +
       '<div class="stats">' +
         tile('Day streak', currentStreak(), currentStreak() === 1 ? 'day' : 'days', 'Practise daily to keep it') +
@@ -1080,6 +1268,8 @@
     app.querySelectorAll('[data-say]').forEach(function(b){ b.onclick = function(){ speak(b.dataset.say); }; });
     app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ state.phrases.splice(+b.dataset.del, 1); save(); home(); }; });
     bindInstall();
+    bindPushCard();
+    pushSync();
     var sh = document.getElementById('startHide');
     if (sh) sh.onclick = function(){ prefs.startHidden = true; savePrefs(); home(); };
   }
@@ -2511,6 +2701,7 @@
           (d.passed ? '<p class="pass-msg good">Passed! You are now <b>' + esc(lvl.name) + '</b>.</p>' : '<p class="pass-msg">Not yet - you need 80%. You can try again from <b>' + (next ? esc(niceDate(next)) : 'next week') + '</b>.</p>');
       render(
         '<article class="card pad done exam-result">' + head + '<p>' + esc(d.summary) + '</p></article>' +
+        (placement ? pushCard() : '') +
         '<article class="card pad"><div class="sbars">' +
           bar('Quiz', d.parts.quiz) + (d.parts.read != null ? bar('Reading aloud', d.parts.read) : '') + bar('Speaking', d.parts.speak) +
           bar('Grammar', d.grammar) + bar('Vocabulary', d.vocabulary) + bar('Coherence', d.coherence) +
@@ -2524,6 +2715,7 @@
       );
       // The placement test runs at "#/", where a link to "#/" would change nothing - so route directly.
       document.getElementById('go').onclick = function(){ if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/'; };
+      bindPushCard();
     }
     intro();
   }
@@ -3017,9 +3209,12 @@
   }
   function signOut(){
     stopSpeech();
-    saveProfile(null);
-    var done = function(){ location.hash = '#/signin'; route(); };
-    if (fbAuth) fbAuth.signOut().then(done, done); else done();
+    // Notifications stop on this phone when you sign out (the next person may not want them).
+    (prefs.push && prefs.push.on ? pushDisable() : Promise.resolve()).then(function(){
+      saveProfile(null);
+      var done = function(){ location.hash = '#/signin'; route(); };
+      if (fbAuth) fbAuth.signOut().then(done, done); else done();
+    });
   }
 
   // My account: profile, sign out, delete.
@@ -3040,7 +3235,7 @@
         row('Lives in', pr.country) + row('Field', pr.role ? pr.field + ' · ' + pr.role : pr.field || pr.job) + row('Main goal', pr.goal) + row('Mother tongue', NATIVES[pr.native] || '') + row('Member since', pr.created) +
         '<div class="row" style="margin-top:12px;gap:8px"><a class="btn ghost sm" href="#/profile">' + I.pencil + 'Edit profile</a><a class="btn ghost sm" href="#/english">Change English</a></div></div>' : '') +
       (hasAccess() ? quotaHtml() : '') +
-      '<h2 class="set-title">Settings</h2>' + displayCard() +
+      '<h2 class="set-title">Settings</h2>' + displayCard() + pushSettings() +
       '<div class="list">' +
         (isInstalled() ? '' : '<button class="card item" id="acctInstall" type="button"><span class="t"><h2>Install the app</h2><span class="sub">Put English Coach on your home screen, like any other app</span></span><span class="chev">' + I.chev + '</span></button>') +
         '<a class="card item" href="#/voice"><span class="t"><h2>Voice</h2><span class="sub">Choose the coach\'s voice and hear each one</span></span><span class="chev">' + I.chev + '</span></a>' +
@@ -3051,6 +3246,7 @@
         '<button class="btn danger-link" id="del" type="button">Delete my account</button></div><p class="auth-msg" id="msg" role="status"></p>' : '')
     );
     bindDisplay();
+    bindPushSettings();
     var ib = app.querySelector('#acctInstall');
     if (ib) ib.onclick = showInstallHelp;
     if (!me) return;
@@ -3059,6 +3255,7 @@
     app.querySelector('#del').onclick = function(){
       if (!confirm('Delete your account and profile? This cannot be undone. (Your practice history on this phone stays until you clear it.)')) return;
       apiFetch(TALK_API + '/deleteme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function(){ return pushDisable(); })
         .then(function(){ return me.delete(); })
         .then(function(){ saveProfile(null); location.hash = '#/signin'; })
         .catch(function(e){
@@ -3597,6 +3794,7 @@
   /* ---------- Router ---------- */
   function route(){
     stopSpeech();
+    notePushOpen();
     document.querySelectorAll('.sheet-bg').forEach(function(x){ x.remove(); });
     var parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
     var g = gate(parts[0]);

@@ -2,29 +2,30 @@
 // the AI coach (a different website) always goes to the network. The Firebase sign-in scripts are
 // kept too, so returning users can open the app offline.
 // Bump VERSION whenever the app's files change, together with the ?v= numbers in index.html.
-const VERSION = 'v51';
+const VERSION = 'v52';
 const CACHE = 'english-coach-' + VERSION;
 const FILES = [
   './',
   'index.html',
-  'app.css?v=51',
-  'lessons.js?v=51',
-  'vocab.js?v=51',
-  'natives.js?v=51',
-  'uk.js?v=51',
-  'in.js?v=51',
-  'course.js?v=51',
-  'interview.js?v=51',
-  'ielts.js?v=51',
-  'oet.js?v=51',
-  'osce.js?v=51',
-  'pte.js?v=51',
-  'help.js?v=51',
-  'app.js?v=51',
+  'app.css?v=52',
+  'lessons.js?v=52',
+  'vocab.js?v=52',
+  'natives.js?v=52',
+  'uk.js?v=52',
+  'in.js?v=52',
+  'course.js?v=52',
+  'interview.js?v=52',
+  'ielts.js?v=52',
+  'oet.js?v=52',
+  'osce.js?v=52',
+  'pte.js?v=52',
+  'help.js?v=52',
+  'app.js?v=52',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  'icons/favicon-64.png'
+  'icons/favicon-64.png',
+  'icons/badge-96.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -70,4 +71,30 @@ self.addEventListener('fetch', (event) => {
       return hit || net;
     })
   );
+});
+
+// Notifications from English Coach, sent with `node manage.mjs push` in the worker folder. The
+// message is { title, body, url, tag }; url is an app page such as "#/talk?pm=<message id>".
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  const url = typeof d.url === 'string' && /^#\//.test(d.url) ? d.url : '#/';
+  event.waitUntil(self.registration.showNotification(String(d.title || 'English Coach').slice(0, 80), {
+    body: String(d.body || '').slice(0, 400),
+    icon: 'icons/icon-192.png',
+    badge: 'icons/badge-96.png',   // the small white shape in the phone's status bar
+    tag: typeof d.tag === 'string' ? d.tag : 'english-coach',
+    data: { url }
+  }));
+});
+
+// Tapping a notification opens its page: in the app if it is already open, otherwise in a new window.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '#/';
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const win = list.find((c) => c.url.startsWith(self.registration.scope));
+    if (win) { win.postMessage({ open: url }); return win.focus(); }
+    return self.clients.openWindow(new URL(url, self.registration.scope).href);
+  }));
 });

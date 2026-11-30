@@ -627,3 +627,13 @@ button.card.item{ width:100%; text-align:left; font:inherit; color:inherit; curs
 .exam-cta{ margin-top:10px; }
 .exam-cta.ready{ border:1.5px solid var(--accent); }
 .exam-cta.ready .ic{ background:var(--accent-soft); color:var(--accent); }
+
+/* Notifications: the one-time card (Home, placement test result) and the setting in My account */
+.push-ask .ic{ width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); flex:none; }
+.push-ask .ic svg{ width:22px; height:22px; }
+.push-ask{ flex-wrap:wrap; }
+.push-ask .acts{ flex-basis:100%; gap:8px; padding-left:56px; }
+.set-note{ margin:0; font-size:.88rem; line-height:1.45; color:var(--muted); }
+.set-card .set-h + .set-chips + .set-note{ margin-top:-4px; }
+.set-note + .btn{ margin-top:10px; }
+.set-card + .set-card{ margin-top:10px; }

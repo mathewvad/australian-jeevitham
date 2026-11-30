@@ -59,6 +59,7 @@ const HELP = [
   { title: 'Getting the best results', items: [
     { q: 'Tips for accurate scores', a: 'Practise somewhere quiet. Hold the phone about 20 cm from your mouth. Speak at a normal volume and pace - do not shout or say one word at a time. Use Chrome on Android or Safari on iPhone.' },
     { q: 'Make it a habit', a: 'Ten minutes a day beats an hour once a week. Follow Today\'s plan, have one conversation, and take the level test again every few weeks.' },
+    { q: 'Notifications', a: 'Get news about new lessons and a reminder now and then. Tap the <b>account button</b> (top right), then under <b>Settings</b> choose <b>Notifications: On</b>, and tap <b>Allow</b> when your phone asks. On iPhone, add the app to your Home Screen first (iOS 16.4 or newer). To stop them, choose <b>Off</b>.' },
     { q: 'Text size and dark mode', a: 'Tap the <b>account button</b> (top right), then under <b>Settings</b> choose the text size - Normal, Large or Extra large - and Light, Dark or Match my phone.' }
   ] },
   { title: 'Problems and fixes', items: [
@@ -78,14 +79,15 @@ const HELP = [
 /* Privacy policy and Terms of use, shown at #/privacy and #/terms. */
 const LEGAL = {
   privacy: {
-    eyebrow: 'Privacy', title: 'Privacy policy', updated: '11 November 2026',
+    eyebrow: 'Privacy', title: 'Privacy policy', updated: '30 November 2026',
     html:
       '<p>English Coach is made by Australian Jeevitham (australianjeevitham.com), based in Queensland, Australia. This page explains what we collect when you use the app, why, and your choices.</p>' +
       '<h2>Using the app without an account</h2><p>You can use the lessons, drills, listening, vocabulary, slang and tips without an account. Your choices (which English, your mother tongue and your level) and your progress are saved only on your own phone. We receive nothing from you unless you send feedback.</p>' +
       '<h2>What we collect</h2><ul>' +
         '<li><b>Your account:</b> your name, email address and how you sign in (Google or email and password). Passwords are handled by Google Firebase - we never see them.</li>' +
         '<li><b>Your profile:</b> where you live, your work and your main goal.</li>' +
-        '<li><b>Usage counts:</b> how many AI coach messages you send each day, kept for 90 days to apply daily limits and plan the app.</li>' +
+        '<li><b>Usage counts:</b> how many AI coach messages you send each day, and which days you practise, kept for 90 days to apply daily limits, plan the app and send reminders to people who have not practised for a while.</li>' +
+        '<li><b>Notifications, only if you turn them on:</b> your phone\'s notification address and the keys needed to send a message to it, the day it was last updated, and whether you opened each message. Notifications reach your phone through its own push service (Google for Android and Chrome, Apple for iPhone, Mozilla for Firefox or Microsoft for Edge). Messages are encrypted, so the push service can\'t read them.</li>' +
         '<li><b>What you say or type to the AI features:</b> sent to the AI coach to reply and give feedback. We do not keep your conversations.</li>' +
         '<li><b>Your voice recordings</b> in drills and speaking tests: sent for pronunciation scoring and not kept by us.</li>' +
         '<li><b>Feedback you send:</b> your rating and message, the screen you were on, the app version and your type of phone and browser. With an account, it also includes your name and email address. Without an account, any contact details you choose to give are included, and our server counts messages from each internet (IP) address to stop spam - these counts are deleted after 90 days. Feedback is saved on our server and emailed to us.</li>' +
@@ -93,18 +95,20 @@ const LEGAL = {
         '<li><b>Website statistics:</b> our website uses Google Analytics to count visits.</li>' +
       '</ul>' +
       '<p>Your practice progress (streak, scores, saved phrases) stays on your own phone.</p>' +
-      '<h2>Why we collect it</h2><p>To give you an account, run the AI coach and pronunciation scoring, keep the service fair with daily limits, contact you about your account, and understand who uses the app so we can improve it. We do not sell your information or use it for advertising.</p>' +
+      '<h2>Why we collect it</h2><p>To give you an account, run the AI coach and pronunciation scoring, keep the service fair with daily limits, contact you about your account, send the notifications you asked for, and understand who uses the app so we can improve it. We do not sell your information or use it for advertising.</p>' +
       '<h2>Services we use</h2><p>These companies process information for us, and may do so outside Australia (for example in the United States):</p><ul>' +
         '<li>Google Firebase - accounts and sign-in</li>' +
         '<li>Cloudflare - our server and account storage</li>' +
         '<li>Anthropic (Claude) - the AI coach replies and feedback</li>' +
         '<li>Microsoft Azure - pronunciation scoring and the natural voices</li>' +
         '<li>Resend - sends us the emails about feedback and new accounts</li>' +
+        '<li>Google, Apple, Mozilla or Microsoft push services - deliver notifications, if you turn them on</li>' +
         '<li>GitHub - hosts the app files; Google Analytics - website statistics</li>' +
       '</ul>' +
       '<h2>Please don\'t share private details</h2><p>Never type or say real patient information, passwords, bank details or ID numbers in the app. Use made-up names and details when you practise.</p>' +
       '<h2>Your choices</h2><ul>' +
-        '<li>Edit your profile or <b>delete your account</b> at any time in My account. Deleting removes your account and profile; usage counts expire within 90 days.</li>' +
+        '<li>Edit your profile or <b>delete your account</b> at any time in My account. Deleting removes your account, profile and notification addresses; usage counts expire within 90 days.</li>' +
+        '<li>Turn <b>notifications</b> on or off at any time in My account, Settings, or in your phone\'s settings. Signing out turns them off on that phone.</li>' +
         '<li>Ask us what we hold about you, or to correct or delete it (including feedback you sent), by emailing <a href="mailto:australianjeevitham@gmail.com">australianjeevitham@gmail.com</a>.</li>' +
       '</ul>' +
       '<h2>Who the app is for</h2><p>The app is for adults aged 18 and over.</p>' +
