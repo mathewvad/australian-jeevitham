@@ -158,6 +158,89 @@
       </ul>
       <p>For larger images, a normal image file is better, because Base64 makes the data about 33% bigger. Your text and files are encoded in your browser and are not uploaded.</p>
     </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>How to use the Base64 tool</h2>
+      <p>The page has three parts: "Text" for typing or pasting, "File → Base64" to turn a file into text, and "Base64 → File" to turn text back into a file.</p>
+      <h3>Encode or decode text</h3>
+      <ol>
+        <li>To encode, type or paste into the "Plain text" box. While "Live" is ticked, the Base64 appears as you type. If you untick it, press "Encode →".</li>
+        <li>To decode, paste into the "Base64" box. With "Live" off, press "← Decode".</li>
+        <li>"Copy text" and "Copy Base64" copy each box. "⇄ Swap" exchanges the two boxes and "Clear" empties both.</li>
+      </ol>
+      <p>When decoding, the tool ignores spaces and line breaks, accepts normal and URL-safe characters, adds any missing <code>=</code> padding, and removes the <code>data:...;base64,</code> start of a data URL. So <code>SGVsbG8</code> and <code>SGVsbG8=</code> both decode to <code>Hello</code>.</p>
+      <h3>Examples you can check</h3>
+      <p>Type the text on the left and you should get the Base64 on the right.</p>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Plain text</th><th>Base64</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td><code>Hi</code></td><td><code>SGk=</code></td><td>2 bytes, so one <code>=</code> of padding</td></tr>
+          <tr><td><code>Hey</code></td><td><code>SGV5</code></td><td>3 bytes fit exactly, so no padding</td></tr>
+          <tr><td><code>Hello</code></td><td><code>SGVsbG8=</code></td><td>5 bytes become 8 characters. URL-safe: <code>SGVsbG8</code></td></tr>
+          <tr><td><code>{"id":42}</code></td><td><code>eyJpZCI6NDJ9</code></td><td>JSON that starts with <code>{"</code> and a letter always begins <code>eyJ</code> - this is why JSON Web Tokens start that way</td></tr>
+          <tr><td><code>café</code></td><td><code>Y2Fmw6k=</code></td><td>4 letters but 5 bytes, because <code>é</code> takes 2 bytes in UTF-8</td></tr>
+          <tr><td><code>???</code></td><td><code>Pz8/</code></td><td>URL-safe: <code>Pz8_</code></td></tr>
+          <tr><td><code>~~~</code></td><td><code>fn5+</code></td><td>URL-safe: <code>fn5-</code></td></tr>
+        </tbody>
+      </table></div>
+      <h3>How big will the Base64 be?</h3>
+      <p>Every 3 bytes become 4 characters, and the last group is filled up to 4. So the length is the number of bytes divided by 3, rounded up, times 4.</p>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Original size</th><th>As Base64</th></tr></thead>
+        <tbody>
+          <tr><td>1 KB (1,024 bytes)</td><td>1,368 characters</td></tr>
+          <tr><td>100 KB</td><td>136,536 characters (about 133 KB)</td></tr>
+          <tr><td>1 MB</td><td>1,398,104 characters (about 1.33 MB)</td></tr>
+          <tr><td>5 MB</td><td>6,990,508 characters (about 6.67 MB)</td></tr>
+        </tbody>
+      </table></div>
+      <p>Email and some other systems split Base64 into short lines, and the line breaks add a little more.</p>
+      <h3>Files and data URLs</h3>
+      <ul>
+        <li>Press "Choose a file" and pick a file under 25 MB. The page shows its name, type, size and the size as Base64, with a preview if it is an image.</li>
+        <li>"Copy Base64" copies only the Base64. "Copy data URL" copies it with the start, such as <code>data:image/png;base64,</code>, ready to paste into an <code>&lt;img src&gt;</code> or a CSS <code>url()</code>.</li>
+        <li>In "Base64 → File", paste Base64 or a data URL and press "Download file". The tool recognises PNG, JPEG, GIF, WebP, PDF and ZIP files from their first bytes, shows a preview for images, and changes the default name <code>decoded.bin</code> to match, such as <code>decoded.png</code>.</li>
+      </ul>
+      <p>You can often tell what a file is from the first characters of its Base64:</p>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>File type</th><th>Base64 starts with</th></tr></thead>
+        <tbody>
+          <tr><td>PNG image</td><td><code>iVBORw0KGgo</code></td></tr>
+          <tr><td>JPEG image</td><td><code>/9j/</code></td></tr>
+          <tr><td>GIF image</td><td><code>R0lGOD</code></td></tr>
+          <tr><td>PDF document</td><td><code>JVBERi0</code></td></tr>
+          <tr><td>ZIP file (also .docx and .xlsx, which are ZIP files inside)</td><td><code>UEsDB</code></td></tr>
+        </tbody>
+      </table></div>
+      <h3>What the messages mean</h3>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Message</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>✓ Encoded 5 B of text into 8 Base64 characters</td><td>It worked. The first number is the size of your text in bytes, which can be more than the number of letters.</td></tr>
+          <tr><td>✓ Decoded 5 B of UTF-8 text</td><td>The Base64 was valid and held readable text.</td></tr>
+          <tr><td>✗ This Base64 is valid, but it is binary data...</td><td>It decoded, but to a file such as an image or PDF, not text. Paste it into "Base64 → File" to download it.</td></tr>
+          <tr><td>✗ Not valid Base64...</td><td>There is a character that Base64 does not use, or part of the text is missing. Check that you copied all of it.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Base64 in code</h3>
+      <ul>
+        <li>JavaScript in a browser: <code>btoa('Hello')</code> gives <code>SGVsbG8=</code> and <code>atob('SGVsbG8=')</code> gives <code>Hello</code>. <code>btoa</code> only works with basic Latin characters. For other languages or emoji it throws an error, so turn the text into UTF-8 bytes with <code>TextEncoder</code> first, as this page does.</li>
+        <li>Node.js: <code>Buffer.from('Hello').toString('base64')</code> to encode and <code>Buffer.from('SGVsbG8=', 'base64').toString()</code> to decode. Use <code>'base64url'</code> for the URL-safe version.</li>
+        <li>Python: <code>base64.b64encode(b'Hello')</code> and <code>base64.b64decode('SGVsbG8=')</code>. For URL-safe, use <code>base64.urlsafe_b64encode</code>.</li>
+        <li>Linux or macOS terminal: <code>echo -n 'Hello' | base64</code>. Without <code>-n</code>, <code>echo</code> adds a line break and you get <code>SGVsbG8K</code> instead. Decode with <code>base64 --decode</code>.</li>
+        <li>PowerShell: <code>[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('Hello'))</code>.</li>
+      </ul>
+    </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="jwt-decoder.html">JWT Decoder</a> - read the header and payload of a JSON Web Token, which is written in URL-safe Base64.</li>
+        <li><a href="url-encoder.html">URL Encoder &amp; Parser</a> - percent-encode text for a web address. This is a different job from Base64.</li>
+        <li><a href="hash-generator.html">Hash Generator</a> - make SHA-256 and other hashes of text or files, shown as hex or Base64.</li>
+        <li><a href="image-resizer.html">Image Resizer &amp; Compressor</a> - make an image smaller before you turn it into a data URL.</li>
+        <li><a href="string-escape.html">String Escape &amp; Unescape</a> - make text safe to put inside JSON, SQL or a shell command.</li>
+      </ul>
+      <p>See <a href="index.html">all the developer tools</a>.</p>
+    </div>
   </div>
 </section>
 

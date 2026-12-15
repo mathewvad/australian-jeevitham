@@ -150,6 +150,74 @@
       <h3>What is the year 2038 problem?</h3>
       <p>Older systems that store Unix time as a signed 32-bit number run out of room at 03:14:07 UTC on 19 January 2038. Modern systems use 64-bit numbers, which last far longer.</p>
     </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>How to use the timestamp converter</h2>
+      <h3>Convert a timestamp to a date</h3>
+      <ol>
+        <li>Type or paste the number into "Unix timestamp (seconds or milliseconds)". The page opens with the current time already in the box, and "Use now" puts it back.</li>
+        <li>Leave "Unit" on "Detect automatically", or choose Seconds, Milliseconds or Microseconds yourself. The note under the box tells you how the number was read, such as "Read as seconds".</li>
+        <li>Read the date in "The same moment around the world". It shows UTC, the time zone of your device and other large zones. "Add a time zone" adds any other zone to the table.</li>
+        <li>The lower table gives the same moment as Unix seconds, Unix milliseconds, ISO 8601, an RFC 2822 / HTTP date and the day of the year. Press "Copy" beside the one you need.</li>
+      </ol>
+      <p>"Detect automatically" goes by the size of the number: up to 11 digits is read as seconds, 12 to 14 digits as milliseconds, and 15 or more as microseconds. A negative number is a date before 1970.</p>
+      <h3>Convert a date to a timestamp</h3>
+      <ul>
+        <li>Pick the date and time in "Date and time", then choose the zone it belongs to in "…in this time zone". It starts on your device's zone. The timestamp appears in the box on the left.</li>
+        <li>Or type date text in the box below it. <code>2026-12-25T09:00:00+10:00</code> gives <code>1798153200</code>.</li>
+        <li>Text with no offset, such as <code>2026-12-25T09:00:00</code>, is read in your device's time zone. A date with no time, such as <code>2026-12-25</code>, is read as midnight UTC.</li>
+        <li>If the page shows "Could not read that date text", write the date in the ISO 8601 form above.</li>
+      </ul>
+      <h3>Timestamps worth knowing</h3>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Timestamp</th><th>Date and time (UTC)</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>1 Jan 1970, 00:00:00</td><td>The Unix epoch</td></tr>
+          <tr><td><code>-1</code></td><td>31 Dec 1969, 23:59:59</td><td>One second before the epoch</td></tr>
+          <tr><td><code>1000000000</code></td><td>9 Sep 2001, 01:46:40</td><td>The first 10-digit timestamp</td></tr>
+          <tr><td><code>1234567890</code></td><td>13 Feb 2009, 23:31:30</td><td></td></tr>
+          <tr><td><code>1700000000</code></td><td>14 Nov 2023, 22:13:20</td><td></td></tr>
+          <tr><td><code>1767225600</code></td><td>1 Jan 2026, 00:00:00</td><td>Start of 2026</td></tr>
+          <tr><td><code>2000000000</code></td><td>18 May 2033, 03:33:20</td><td></td></tr>
+          <tr><td><code>2147483647</code></td><td>19 Jan 2038, 03:14:07</td><td>The largest signed 32-bit number</td></tr>
+          <tr><td><code>4102444800</code></td><td>1 Jan 2100, 00:00:00</td><td>Start of 2100</td></tr>
+        </tbody>
+      </table></div>
+      <p>Try <code>1767225600</code>. The world table shows 11:00 am on 1 January 2026 in Sydney, 5:30 am in Kolkata, midnight in London, and 7:00 pm on 31 December 2025 in New York - one moment, four different clock times.</p>
+      <h3>Common mistakes</h3>
+      <ul>
+        <li>Mixing up seconds and milliseconds. Read <code>1767225600000</code> as seconds and you land in the year 57971. Read <code>1767225600</code> as milliseconds and you land on 21 January 1970. A date close to 1970 or far in the future usually means the wrong unit.</li>
+        <li>Thinking a timestamp has a time zone. It does not - it is one moment for the whole world. Only the date you show changes with the zone.</li>
+        <li>Saving a local time without its zone. Save the timestamp or a UTC time, and convert it when you show it.</li>
+        <li>Forgetting that JavaScript counts in milliseconds. <code>Date.now()</code> gives 13 digits, so divide by 1,000 for seconds.</li>
+        <li>Expecting leap seconds. Unix time ignores them, so every day counts as exactly 86,400 seconds.</li>
+      </ul>
+      <p>Handy numbers: 3,600 seconds in an hour, 86,400 in a day, 604,800 in a week and 31,536,000 in a 365-day year.</p>
+      <h3>Get the current timestamp in code</h3>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Language</th><th>Code (seconds)</th></tr></thead>
+        <tbody>
+          <tr><td>JavaScript</td><td><code>Math.floor(Date.now() / 1000)</code></td></tr>
+          <tr><td>Python</td><td><code>int(time.time())</code></td></tr>
+          <tr><td>PHP</td><td><code>time()</code></td></tr>
+          <tr><td>Java</td><td><code>Instant.now().getEpochSecond()</code></td></tr>
+          <tr><td>C#</td><td><code>DateTimeOffset.UtcNow.ToUnixTimeSeconds()</code></td></tr>
+          <tr><td>Go</td><td><code>time.Now().Unix()</code></td></tr>
+          <tr><td>PostgreSQL</td><td><code>SELECT EXTRACT(EPOCH FROM now());</code></td></tr>
+          <tr><td>MySQL</td><td><code>SELECT UNIX_TIMESTAMP();</code></td></tr>
+          <tr><td>Linux or macOS terminal</td><td><code>date +%s</code></td></tr>
+          <tr><td>PowerShell</td><td><code>[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()</code></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="jwt-decoder.html">JWT Decoder</a> - shows the <code>iat</code> and <code>exp</code> times inside a token as real dates.</li>
+        <li><a href="cron-explainer.html">Cron Expression Explainer</a> - explains a cron schedule in plain English and lists its next run times.</li>
+        <li><a href="date-calculator.html">Date Difference Calculator</a> - count the days, working days or hours between two dates.</li>
+      </ul>
+      <p>See <a href="index.html">all the developer tools</a>.</p>
+    </div>
   </div>
 </section>
 

@@ -158,6 +158,64 @@
       <h3>Is it safe to decode a token here?</h3>
       <p>Decoding happens in your browser and the token is not sent anywhere. But while a token is valid it works like a password, so avoid pasting live production tokens into any website, and never put secrets in a JWT payload - it is not encrypted.</p>
     </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>How to use the JWT decoder</h2>
+      <h3>Decode a token</h3>
+      <ol>
+        <li>Paste the token into the "Encoded token" box. You can paste it with <code>Bearer</code> in front, as copied from an Authorization header - the page removes that word.</li>
+        <li>Read the "Header" and "Payload" cards. The label beside "Header" shows the signing algorithm, such as HS256.</li>
+        <li>If the payload has the time claims <code>iat</code>, <code>nbf</code>, <code>exp</code> or <code>auth_time</code>, a "Times" card shows each one in your local time, in UTC, and as a relative time such as "in 2 hours".</li>
+        <li>Look at the labels under the token box: "Valid until ...", "Expired ... ago", "No expiry (exp)" or "Not valid yet".</li>
+        <li>To try the page without a token of your own, press "Sample token". "Clear" empties the token and the secret.</li>
+      </ol>
+      <h3>A token, part by part</h3>
+      <p>Copy this token into the box to follow along. The three parts are separated by dots.</p>
+      <p><code>eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzhmM2EyYyIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc2NzIyNTYwMCwiZXhwIjoxNzY3MjMyODAwfQ.l0X9Q92Yji47Ese1Re4gZyvrkpd7ZGAe3RkeSzw13YU</code></p>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Part</th><th>In the token</th><th>Decoded</th></tr></thead>
+        <tbody>
+          <tr><td>Header</td><td><code>eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9</code></td><td><code>{"alg":"HS256","typ":"JWT"}</code></td></tr>
+          <tr><td>Payload</td><td><code>eyJzdWIiOiJ1c2VyXzhmM2EyYyIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc2NzIyNTYwMCwiZXhwIjoxNzY3MjMyODAwfQ</code></td><td><code>{"sub":"user_8f3a2c","role":"admin","iat":1767225600,"exp":1767232800}</code></td></tr>
+          <tr><td>Signature</td><td><code>l0X9Q92Yji47Ese1Re4gZyvrkpd7ZGAe3RkeSzw13YU</code></td><td>32 bytes made with HMAC and SHA-256. It is not readable text.</td></tr>
+        </tbody>
+      </table></div>
+      <p>This token was issued at 00:00 UTC on 1 January 2026 and ran out 2 hours later, so the page shows "Expired". To try the signature check, type <code>your-256-bit-secret</code> in the "Shared secret" box and press "Check signature". You should see "✓ Signature is valid". Change one letter of the secret and it becomes "✗ Signature does not match".</p>
+      <h3>What the messages mean</h3>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Message</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>✗ A JWT has 3 parts separated by dots - this has 2.</td><td>Part of the token is missing, or the text is not a JWT. Copy the whole token, including the part after the last dot.</td></tr>
+          <tr><td>✗ This is an encrypted token (JWE, 5 parts)...</td><td>The token is encrypted, not only signed. It cannot be read without the decryption key.</td></tr>
+          <tr><td>✗ The header is not valid Base64URL<br>✗ The payload is not valid JSON</td><td>The token was cut short or changed when it was copied, or it is another kind of token that only looks like a JWT.</td></tr>
+          <tr><td>alg “none” - unsigned token</td><td>The token has no signature at all. A server should never accept it.</td></tr>
+          <tr><td>No expiry (exp)</td><td>The token has no end time, so it does not run out by itself.</td></tr>
+          <tr><td>Not valid yet</td><td>The <code>nbf</code> time is still in the future.</td></tr>
+          <tr><td>RS256 tokens cannot be checked with a shared secret</td><td>The token was signed with a private key. Checking it needs the issuer's public key, which this page does not do.</td></tr>
+          <tr><td>Secret is not valid Base64</td><td>"Secret is Base64" is ticked, but the secret has characters that Base64 does not use. Untick it if your secret is plain text.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Good habits with JWTs</h3>
+      <ul>
+        <li>Check the signature on your server before you trust anything in the payload. Decoding alone proves nothing.</li>
+        <li>Tell your JWT library which algorithm to accept, such as RS256 only. Do not let the token's own header decide, and never accept <code>none</code>.</li>
+        <li>Check <code>exp</code>, and also <code>iss</code> and <code>aud</code>, so that a token made for another service is refused.</li>
+        <li>Keep access tokens short-lived and use a refresh token to get a new one.</li>
+        <li>Allow a small clock difference between servers, such as 30 to 60 seconds, when you check <code>exp</code> and <code>nbf</code>.</li>
+        <li>For HS256, use a random secret of at least 32 bytes (256 bits), as <a href="https://www.rfc-editor.org/rfc/rfc7518#section-3.2" target="_blank" rel="noopener noreferrer">RFC 7518</a> requires. The command <code>openssl rand -base64 32</code> makes one.</li>
+        <li>Send tokens only over HTTPS, and keep them out of web addresses, where they end up in logs and browser history.</li>
+      </ul>
+    </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="base64.html">Base64 Encoder / Decoder</a> - decode one part of a token by hand. It reads URL-safe Base64 too.</li>
+        <li><a href="timestamp-converter.html">Timestamp Converter</a> - turn an <code>iat</code> or <code>exp</code> value into a date in any time zone.</li>
+        <li><a href="hash-generator.html">Hash Generator</a> - make an HMAC with SHA-256, the method that HS256 uses.</li>
+        <li><a href="json-parser.html">JSON Parser &amp; Formatter</a> - check and format the decoded payload.</li>
+        <li><a href="uuid-password.html">UUID &amp; Password Generator</a> - make a long random secret for testing.</li>
+      </ul>
+      <p>See <a href="index.html">all the developer tools</a>.</p>
+    </div>
   </div>
 </section>
 

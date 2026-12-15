@@ -157,6 +157,86 @@
       <p>No. Fast hashes like SHA-256 and MD5 can be guessed billions of times a second. Passwords need a slow password-hashing method such as Argon2, scrypt or bcrypt - see the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html" target="_blank" rel="noopener noreferrer">OWASP password storage guide</a>.</p>
       <p>Your text and files are hashed in your browser and are not uploaded.</p>
     </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>How to use the hash generator</h2>
+      <h3>Hash text or a file</h3>
+      <ol>
+        <li>On the "Text" tab, type or paste your text. The MD5, SHA-1, SHA-256, SHA-384 and SHA-512 hashes all update as you type.</li>
+        <li>For a file, open the "File" tab and press "Choose a file". Files up to 500 MB are read on your device.</li>
+        <li>Pick the "Output" format: "hex (lowercase)", "HEX (uppercase)" or "Base64".</li>
+        <li>Press "Copy" next to the hash you need.</li>
+      </ol>
+      <h3>Hashes you can check</h3>
+      <p>Type the text on the left, with the output set to "hex (lowercase)". You should see these SHA-256 hashes.</p>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Text</th><th>SHA-256</th></tr></thead>
+        <tbody>
+          <tr><td>Nothing (an empty box)</td><td><code>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</code></td></tr>
+          <tr><td><code>hello</code></td><td><code>2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824</code></td></tr>
+          <tr><td><code>Hello</code></td><td><code>185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969</code></td></tr>
+          <tr><td><code>hello</code> and then the Enter key</td><td><code>5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03</code></td></tr>
+        </tbody>
+      </table></div>
+      <p>The last two rows show that one capital letter, or one line break you cannot even see, changes the whole hash. The MD5 hash of <code>hello</code> is <code>5d41402abc4b2a76b9719d911017c592</code>.</p>
+      <h3>How long is each hash?</h3>
+      <p>If you are given a hash and not told which kind it is, count the characters.</p>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Hash</th><th>Bits</th><th>Hex characters</th><th>Base64 characters</th></tr></thead>
+        <tbody>
+          <tr><td>MD5</td><td>128</td><td>32</td><td>24</td></tr>
+          <tr><td>SHA-1</td><td>160</td><td>40</td><td>28</td></tr>
+          <tr><td>SHA-256</td><td>256</td><td>64</td><td>44</td></tr>
+          <tr><td>SHA-384</td><td>384</td><td>96</td><td>64</td></tr>
+          <tr><td>SHA-512</td><td>512</td><td>128</td><td>88</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Why does my hash not match?</h3>
+      <ul>
+        <li>A hidden line break. In a terminal, <code>echo hello</code> adds a line break, so it hashes 6 characters and not 5. Use <code>echo -n hello</code> or <code>printf hello</code>.</li>
+        <li>Windows and Linux line endings. Windows text files end each line with 2 bytes (CR LF), and Linux and macOS use 1 (LF). Text pasted into this page always uses LF. To hash the exact bytes of a file, use the "File" tab and do not paste its contents.</li>
+        <li>Text encoding. This page hashes text as UTF-8. A program that uses UTF-16 or another encoding gets a different hash for any letter outside basic English.</li>
+        <li>A space at the start or end, or a different capital letter.</li>
+        <li>A different algorithm. Check the length in the table above.</li>
+        <li>Hex against Base64. The same hash looks different in each "Output" format.</li>
+      </ul>
+      <h3>Make a file checksum on your own computer</h3>
+      <ul>
+        <li>Windows PowerShell: <code>Get-FileHash file.zip -Algorithm SHA256</code></li>
+        <li>Windows Command Prompt: <code>certutil -hashfile file.zip SHA256</code></li>
+        <li>macOS: <code>shasum -a 256 file.zip</code></li>
+        <li>Linux: <code>sha256sum file.zip</code></li>
+      </ul>
+      <p>Some of these print the hash in capital letters and some in small letters. Both are the same hash. The "Compare with a checksum" box ignores capital letters and spaces in a hex hash, checks it against all five hashes, and tells you which one matched.</p>
+      <h3>An HMAC example</h3>
+      <p>Type <code>The quick brown fox jumps over the lazy dog</code> in the text box, type <code>key</code> in the "Secret key" box and leave SHA-256 selected. The HMAC should be:</p>
+      <p><code>f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8</code></p>
+      <ul>
+        <li>HMAC always signs the text on the "Text" tab, not a file.</li>
+        <li>The key is used as plain text. If your key was given to you as hex or Base64, this box does not convert it.</li>
+        <li>You can choose SHA-256, SHA-384, SHA-512 or SHA-1. The result follows the "Output" format.</li>
+      </ul>
+      <h3>Hashes in code</h3>
+      <ul>
+        <li>Node.js: <code>crypto.createHash('sha256').update('hello').digest('hex')</code></li>
+        <li>Python: <code>hashlib.sha256(b'hello').hexdigest()</code></li>
+        <li>Browser JavaScript: <code>crypto.subtle.digest('SHA-256', bytes)</code>, which is what this page uses.</li>
+        <li>HMAC in Node.js: <code>crypto.createHmac('sha256', key).update(message).digest('hex')</code></li>
+        <li>HMAC in Python: <code>hmac.new(key, message, hashlib.sha256).hexdigest()</code></li>
+      </ul>
+      <p>When your code checks a webhook signature, compare the two values with a constant-time function such as <code>crypto.timingSafeEqual</code> in Node.js or <code>hmac.compare_digest</code> in Python, not with <code>==</code>.</p>
+    </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="password-strength.html">Password Strength Checker</a> - see how strong a password is and how long it would take to guess.</li>
+        <li><a href="uuid-password.html">UUID &amp; Password Generator</a> - make random IDs, passwords and passphrases.</li>
+        <li><a href="jwt-decoder.html">JWT Decoder</a> - check the HS256 signature of a token, which is an HMAC with SHA-256.</li>
+        <li><a href="totp-generator.html">TOTP Code Generator</a> - make the 6-digit one-time codes used for two-step sign-in, which are built on HMAC.</li>
+        <li><a href="base64.html">Base64 Encoder / Decoder</a> - encode and decode text and files as Base64.</li>
+        <li><a href="text-diff.html">Text Diff Checker</a> - find what changed when two texts give different hashes.</li>
+      </ul>
+      <p>See <a href="index.html">all the developer tools</a>.</p>
+    </div>
   </div>
 </section>
 

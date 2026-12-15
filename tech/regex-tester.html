@@ -178,6 +178,71 @@
       </ul>
       <p>Your patterns and text are tested in your browser and are not uploaded.</p>
     </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>How to use the regex tester</h2>
+      <h3>Test a pattern</h3>
+      <ol>
+        <li>Type your pattern in the "Regular expression" box, between the two slashes. Do not type the slashes yourself.</li>
+        <li>Tick the flags you need, or type them in the small box on the right. The <code>g</code> flag is on when the page opens.</li>
+        <li>Put your text in "Test text". "Matches highlighted" marks every match, and the line under the pattern shows the count, such as "✓ 2 matches".</li>
+        <li>"Match details" lists each match with its position and groups. Positions count from 0, and the second number is where the match stops. So <code>69-103</code> is a match of 34 characters that starts at character 69.</li>
+        <li>To change the text, type in "Replace with". Use <code>$1</code>, <code>$2</code> for numbered groups and <code>$&lt;name&gt;</code> for named groups. If this box is empty, no result is shown.</li>
+      </ol>
+      <p>The page opens with a sample: four log lines and a pattern that finds the <code>WARN</code> and <code>ERROR</code> lines, so you see 2 matches straight away.</p>
+      <h3>More patterns to try</h3>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Finds</th><th>Pattern</th><th>Try it on</th></tr></thead>
+        <tbody>
+          <tr><td>A date such as 2026-11-09</td><td><code>\b\d{4}-\d{2}-\d{2}\b</code></td><td><code>released 2026-11-09, build 20261109, patch 2026-1-9</code> - finds only <code>2026-11-09</code></td></tr>
+          <tr><td>A 24-hour time</td><td><code>\b(?:[01]\d|2[0-3]):[0-5]\d\b</code></td><td><code>start 09:30 end 23:59 bad 24:00 short 7:45</code> - finds <code>09:30</code> and <code>23:59</code></td></tr>
+          <tr><td>An IPv4 address</td><td><code>\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b</code></td><td><code>hosts 192.168.1.10 and 10.0.0.255, not 256.1.1.1 or 1.2.3</code> - finds the first two</td></tr>
+          <tr><td>A hex colour</td><td><code>#(?:[0-9a-fA-F]{3}){1,2}\b</code></td><td><code>color: #09f; border: #336699; bad: #12345 and #xyz</code> - finds <code>#09f</code> and <code>#336699</code></td></tr>
+          <tr><td>A UUID (tick <code>i</code>)</td><td><code>\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b</code></td><td><code>id 3f2b8c1e-9d4a-4e6b-8a1f-0c2d3e4f5a6b ok</code> - finds the UUID</td></tr>
+          <tr><td>A URL slug, one value per line (tick <code>m</code>)</td><td><code>^[a-z0-9]+(?:-[a-z0-9]+)*$</code></td><td>The lines <code>my-first-post</code>, <code>My_First_Post</code>, <code>release-2-0</code> and <code>-bad-start</code> - finds the first and third</td></tr>
+          <tr><td>A word typed twice (tick <code>i</code>)</td><td><code>\b(\w+)\s+\1\b</code></td><td><code>this is is a test of the the parser</code> - finds <code>is is</code> and <code>the the</code></td></tr>
+        </tbody>
+      </table></div>
+      <h3>Replace examples</h3>
+      <div class="tl-table-wrap"><table class="tl-table">
+        <thead><tr><th>Pattern</th><th>Replace with</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td><code>(\d{4})-(\d{2})-(\d{2})</code></td><td><code>$3/$2/$1</code></td><td><code>due 2026-11-09 and 2026-12-25</code> becomes <code>due 09/11/2026 and 25/12/2026</code></td></tr>
+          <tr><td><code>\d(?=\d{4})</code></td><td><code>*</code></td><td><code>ticket 1234567890</code> becomes <code>ticket ******7890</code></td></tr>
+          <tr><td><code>(?&lt;user&gt;[\w.]+)@(?&lt;host&gt;[\w.-]+)</code></td><td><code>$&lt;host&gt;: $&lt;user&gt;</code></td><td><code>alice_dev@example.com, bob.ops@mail.example.org</code> becomes <code>example.com: alice_dev, mail.example.org: bob.ops</code></td></tr>
+          <tr><td><code>[ ]{2,}</code></td><td>One space</td><td>Every run of two or more spaces becomes a single space</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Common mistakes</h3>
+      <ul>
+        <li>Greedy matching. On <code>&lt;b&gt;bold&lt;/b&gt; and &lt;i&gt;italic&lt;/i&gt;</code>, the pattern <code>&lt;.+&gt;</code> gives 1 match - the whole line - because <code>+</code> takes as much as it can. <code>&lt;.+?&gt;</code> or <code>&lt;[^&gt;]+&gt;</code> finds the 4 tags.</li>
+        <li>A dot that is not escaped. <code>example.com</code> also matches <code>exampleXcom</code>, because <code>.</code> means any character. Write <code>example\.com</code>.</li>
+        <li><code>^</code> and <code>$</code> without the <code>m</code> flag. On three lines holding <code>120</code>, <code>4500</code> and <code>87</code>, the pattern <code>^\d+$</code> finds nothing until you tick <code>m</code>. Without it, <code>^</code> and <code>$</code> mean the start and end of the whole text.</li>
+        <li>No <code>g</code> flag. Then only the first match is found and replaced.</li>
+        <li>Forgetting <code>^</code> and <code>$</code> when you check a whole value. <code>\d{4}</code> also matches inside <code>123456</code>. <code>^\d{4}$</code> accepts 4 digits and nothing else.</li>
+        <li>Backslashes in code. Inside a JavaScript string you must double them, as in <code>new RegExp('\\d+')</code>. A regex literal, <code>/\d+/</code>, needs single ones. In this tester, type single backslashes.</li>
+      </ul>
+      <h3>Which kind of regex is this?</h3>
+      <p>This tester uses the JavaScript regex engine in your browser. Most patterns work the same in other languages, but a few things are written differently.</p>
+      <ul>
+        <li>Named groups are written <code>(?&lt;name&gt;...)</code>. The Python form <code>(?P&lt;name&gt;...)</code> gives an error here.</li>
+        <li>You cannot put <code>(?i)</code> at the start of a pattern to ignore case. Tick the <code>i</code> flag.</li>
+        <li>Possessive forms such as <code>a++</code> and atomic groups <code>(?&gt;...)</code> are not supported.</li>
+        <li><code>\A</code> and <code>\Z</code> do not mean the start and end of the text. Use <code>^</code> and <code>$</code>.</li>
+        <li>Lookbehind, <code>(?&lt;=...)</code> and <code>(?&lt;!...)</code>, works in all current browsers.</li>
+      </ul>
+      <p>Error messages come from your browser, so the wording is a little different in Chrome, Firefox and Safari. The page stops at 5,000 matches, and the "Match details" table shows the first 500.</p>
+    </div>
+    <div class="tl-card tl-mt m-guide">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="text-diff.html">Text Diff Checker</a> - compare your text before and after a replace.</li>
+        <li><a href="text-case-tools.html">Text Case &amp; Line Tools</a> - change case, sort lines and count words without writing a pattern.</li>
+        <li><a href="string-escape.html">String Escape &amp; Unescape</a> - escape text so it is safe inside a regex, JSON or a shell command.</li>
+        <li><a href="jsonpath-tester.html">JSONPath Tester</a> - pick values out of JSON with a path, which suits JSON better than a regex.</li>
+        <li><a href="slug-generator.html">URL Slug Generator</a> - turn a title into a clean slug for a web address.</li>
+      </ul>
+      <p>See <a href="index.html">all the developer tools</a>.</p>
+    </div>
   </div>
 </section>
 
