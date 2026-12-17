@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Google tag (gtag.js) - loaded on first scroll/touch/mouse/key, or after 4 s -->
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-HE4E37HMXF');
+
+    var gtagLoaded = false;
+    function loadGtag() {
+      if (gtagLoaded) return;
+      gtagLoaded = true;
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-HE4E37HMXF';
+      document.head.appendChild(s);
+    }
+    function loadGtagSoon() {
+      if ('requestIdleCallback' in window) { requestIdleCallback(loadGtag, { timeout: 1000 }); }
+      else { setTimeout(loadGtag, 200); }
+    }
+    ['scroll', 'mousemove', 'touchstart', 'keydown'].forEach(function (evt) {
+      window.addEventListener(evt, loadGtagSoon, { once: true, passive: true });
+    });
+    setTimeout(loadGtag, 4000);
+  </script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Teleprompter for Phone - Malayalam &amp; English | Australian Jeevitham</title>
+  <meta name="description" content="Read your script while you record. A phone teleprompter for Malayalam and English: smooth scrolling, mirror mode, selfie-camera recording, works offline.">
+  <link rel="canonical" href="https://www.australianjeevitham.com/teleprompter/">
+  <meta name="robots" content="noindex, follow">
+  <link rel="icon" type="image/png" href="icons/favicon-64.png">
+
+  <!-- Installable app: full screen from the home-screen icon -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Teleprompter">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Australian Jeevitham">
+  <meta property="og:url" content="https://www.australianjeevitham.com/teleprompter/">
+  <meta property="og:title" content="Teleprompter for Phone - Malayalam &amp; English | Australian Jeevitham">
+  <meta property="og:description" content="Read your script while you record. Smooth scrolling, mirror mode and selfie-camera recording, right in your phone's browser.">
+  <meta property="og:image" content="https://www.australianjeevitham.com/teleprompter/icons/icon-512.png">
+  <meta property="og:image:alt" content="Teleprompter by Australian Jeevitham app icon">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:site" content="@AusJeevitham">
+
+  <meta name="theme-color" content="#1B2A4A">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Anek+Malayalam:wght@500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Anek+Malayalam:wght@500;700&display=swap"></noscript>
+  <link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="#/" aria-label="Teleprompter home">
+        <img src="icons/icon-192.png" alt="" width="34" height="34">
+        <span class="brand-text"><b>Teleprompter</b><small>by Australian Jeevitham <span class="ver" id="appVer"></span></small></span>
+      </a>
+      <a class="icon-btn" href="#/settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z" transform="translate(-1 0)"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main id="app" class="wrap" tabindex="-1">
+    <noscript><p style="padding:24px 0;">The teleprompter needs JavaScript. Please turn on JavaScript in your browser.</p></noscript>
+  </main>
+
+  <footer class="foot wrap">
+    <p>A tool by <a href="../">Australian Jeevitham</a> · <a href="../privacy-policy.html">Privacy</a> · <a href="../terms-of-use.html">Terms</a></p>
+  </footer>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>
