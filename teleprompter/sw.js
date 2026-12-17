@@ -1,12 +1,12 @@
 // Offline support for the installed teleprompter. Everything works without internet.
 // Bump VERSION whenever the app's files change, together with the ?v= numbers in index.html.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'aj-teleprompter-' + VERSION;
 const FILES = [
   './',
   'index.html',
-  'app.css?v=1',
-  'app.js?v=1',
+  'app.css?v=2',
+  'app.js?v=2',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',

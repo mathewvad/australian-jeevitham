@@ -14,10 +14,11 @@
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Could not save - the phone storage may be full.'); } }
 
   var DEF = {
-    speed: 5, size: Math.round(Math.min(60, Math.max(34, window.innerWidth / 9))), line: 1.45, margin: 7,
-    align: 'left', marker: 35, camMarker: 20, countdown: 3, mirror: false, showMarker: true, color: '#FFFFFF'
+    speed: 4, size: Math.round(Math.min(60, Math.max(34, window.innerWidth / 9))), line: 1.45, margin: 7,
+    align: 'left', marker: 50, camMarker: 50, countdown: 3, mirror: false, showMarker: true, color: '#FFFFFF'
   };
   var prefs = Object.assign({}, DEF, load(PREF, {}));
+  prefs.speed = Math.max(1, Math.min(15, Math.round(prefs.speed) || DEF.speed));
   function savePrefs() { save(PREF, prefs); }
 
   var scripts = load(KEY, null);
@@ -191,9 +192,9 @@
       sel('color', 'Text colour', [['#FFFFFF', 'White'], ['#FFE76A', 'Yellow'], ['#9BE7A0', 'Green']], prefs.color) +
       '<div class="preview" id="prev">നമസ്കാരം! Hello and welcome to my channel.</div></div>' +
       '<h2>Reading</h2><div class="card">' +
-      range('speed', 'Starting speed', 1, 20, 0.5, prefs.speed, '') +
-      range('marker', 'Reading line', 10, 70, 1, prefs.marker, '%', 'How far down the screen the line you read sits') +
-      range('camMarker', 'Reading line with camera', 6, 50, 1, prefs.camMarker, '%', 'Keep it high, close to the front camera') +
+      range('speed', 'Starting speed', 1, 15, 1, prefs.speed, '') +
+      range('marker', 'Reading line', 10, 80, 1, prefs.marker, '%', 'How far down the screen the line you read sits. You can also drag the orange arrows on the prompter.') +
+      range('camMarker', 'Reading line with camera', 6, 80, 1, prefs.camMarker, '%', 'Higher is closer to the front camera, so your eyes look at the lens') +
       sw('showMarker', 'Show the reading line', prefs.showMarker) +
       sel('countdown', 'Countdown before starting', [[0, 'None'], [3, '3 seconds'], [5, '5 seconds']], prefs.countdown) +
       sw('mirror', 'Mirror the text', prefs.mirror, 'For a teleprompter glass') +
@@ -244,7 +245,7 @@
     var st = document.createElement('div');
     st.className = 'stage';
     st.innerHTML = '<video playsinline muted></video><div class="shade"></div>' +
-      '<div class="viewport"><div class="flip"><div class="textbox"></div></div><div class="dim-above"></div><div class="marker"><i></i></div></div>' +
+      '<div class="viewport"><div class="flip"><div class="textbox"></div></div><div class="dim-above"></div><div class="marker"><i></i><b class="mh l" aria-hidden="true"></b><b class="mh r" aria-hidden="true"></b></div></div>' +
       '<div class="count" aria-live="assertive"></div><div class="recbadge">REC <span>0:00</span></div>' +
       '<div class="bar topbar"><button class="sbtn" data-a="exit" aria-label="Back to the script">' + ICON.back + '</button><span class="ttl"></span><span class="time"></span></div>' +
       '<div class="bar botbar">' +
@@ -281,12 +282,18 @@
     keepAwake();
     if (withCam) setCam(true);
     P.raf = requestAnimationFrame(tick);
+    if (prefs.showMarker && !prefs.markerTip) {
+      prefs.markerTip = true; savePrefs();
+      setTimeout(function () { if (P) toast('Drag the orange arrows up or down to move the reading line.'); }, 600);
+    }
   }
 
-  function markerY() { return Math.round(P.vp.clientHeight * (P.camOn ? prefs.camMarker : prefs.marker) / 100); }
-  function layout() {
+  function markerKey() { return P.camOn ? 'camMarker' : 'marker'; }
+  function markerY() { return Math.round(P.vp.clientHeight * prefs[markerKey()] / 100); }
+  // keep = keep the text where it is (used while dragging the reading line).
+  function layout(keep) {
     if (!P) return;
-    var ratio = P.max > 1 ? P.offset / P.max : 0;
+    var ratio = P.max > 1 ? P.offset / P.max : 0, off = P.offset;
     var b = P.box.style, my = markerY();
     b.fontSize = prefs.size + 'px'; b.lineHeight = prefs.line; b.textAlign = prefs.align; b.color = prefs.color;
     b.paddingLeft = b.paddingRight = prefs.margin + '%';
@@ -297,13 +304,13 @@
     P.st.classList.toggle('cam', P.camOn);
     P.st.classList.toggle('camtop', P.camOn && prefs.camMarker <= 40);
     P.max = Math.max(1, P.box.offsetHeight - P.vp.clientHeight - prefs.size * prefs.line * 0.5);
-    P.offset = ratio * P.max;
+    P.offset = keep ? Math.min(off, P.max) : ratio * P.max;
     draw();
   }
   window.addEventListener('resize', function () { if (P) layout(); });
 
-  // Speed 5 = about 130 words a minute on a phone held upright.
-  function pxPerSec() { return prefs.speed * prefs.size * 0.2; }
+  // Each speed step is a clear jump: speed 4 = about 150 words a minute on a phone held upright.
+  function pxPerSec() { return prefs.speed * prefs.size * 0.3; }
   function draw() {
     P.box.style.transform = 'translate3d(0,' + (-P.offset).toFixed(2) + 'px,0)';
     P.prog.style.width = (P.offset / P.max * 100).toFixed(2) + '%';
@@ -367,8 +374,8 @@
       case 'exit': return leave();
       case 'toggle': return toggle();
       case 'restart': pause(); P.offset = 0; draw(); return;
-      case 'slower': prefs.speed = Math.max(0.5, Math.round((prefs.speed - 0.5) * 2) / 2); break;
-      case 'faster': prefs.speed = Math.min(30, Math.round((prefs.speed + 0.5) * 2) / 2); break;
+      case 'slower': prefs.speed = Math.max(1, Math.round(prefs.speed) - 1); break;
+      case 'faster': prefs.speed = Math.min(15, Math.round(prefs.speed) + 1); break;
       case 'smaller': prefs.size = Math.max(16, prefs.size - 4); savePrefs(); layout(); break;
       case 'bigger': prefs.size = Math.min(140, prefs.size + 4); savePrefs(); layout(); break;
       case 'mirror': prefs.mirror = !prefs.mirror; P.st.classList.toggle('mirror', prefs.mirror); break;
@@ -384,16 +391,34 @@
   }
   function onDown(e) {
     if (e.target.closest('.bar, .sheet')) return;
+    if (e.target.closest('.mh')) {
+      e.preventDefault();
+      P.mdrag = { id: e.pointerId };
+      P.marker.classList.add('dragging');
+      try { P.st.setPointerCapture(e.pointerId); } catch (x) {}
+      return;
+    }
     P.drag = { y: e.clientY, off: P.offset, moved: false, id: e.pointerId };
     try { P.st.setPointerCapture(e.pointerId); } catch (x) {}
   }
   function onMove(e) {
+    if (P.mdrag && P.mdrag.id === e.pointerId) {
+      var r = P.vp.getBoundingClientRect();
+      var pc = Math.round((e.clientY - r.top) / r.height * 100);
+      var k = markerKey(), lo = P.camOn ? 6 : 10;
+      pc = Math.max(lo, Math.min(80, pc));
+      if (pc !== prefs[k]) { prefs[k] = pc; layout(true); }
+      return;
+    }
     if (!P.drag || P.drag.id !== e.pointerId) return;
     var dy = e.clientY - P.drag.y;
     if (Math.abs(dy) > 8) P.drag.moved = true;
     if (P.drag.moved) { P.offset = Math.max(0, Math.min(P.max, P.drag.off - dy)); draw(); }
   }
   function onUp(e) {
+    if (P.mdrag && P.mdrag.id === e.pointerId) {
+      P.mdrag = null; P.marker.classList.remove('dragging'); savePrefs(); return;
+    }
     if (!P.drag || P.drag.id !== e.pointerId) return;
     var moved = P.drag.moved; P.drag = null; P.last = 0;
     if (!moved && e.type === 'pointerup') {
