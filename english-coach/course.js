@@ -1,7 +1,9 @@
-/* The level course: 8 Beginner and 8 Intermediate lessons (Advanced and Leadership use the
-   vocabulary, IELTS, OET and work conversations). Each lesson has a grammar or speaking focus and
-   six phrases, with Malayalam (ml), Hindi (hi) and Tamil (ta). Lessons open in the normal lesson
-   and quiz screens (see courseUnits() in app.js). The same course serves all three Englishes. */
+/* The level course: 8 Beginner and 8 Intermediate lessons, each with a grammar or speaking focus
+   and six phrases, with Malayalam (ml), Hindi (hi) and Tamil (ta). Advanced and Leadership have
+   6 nurse lessons each: English only, and every phrase has a short "why" note in place of a
+   translation (shown to healthcare learners; other fields keep the practice links). Lessons open
+   in the normal lesson and quiz screens (see courseUnits() in app.js). The same course serves all
+   three Englishes. */
 
 const COURSE = {
   beginner: [
@@ -167,6 +169,134 @@ const COURSE = {
         { en: "I'll send it to you this afternoon.", ml: 'ഇന്ന് ഉച്ചകഴിഞ്ഞ് ഞാൻ അത് അയക്കാം.', hi: 'मैं आज दोपहर इसे आपको भेज दूँगा/दूँगी।', ta: 'இன்று மதியம் அதை உங்களுக்கு அனுப்புகிறேன்.' },
         { en: "I'm hoping to move to a bigger flat next year.", ml: 'അടുത്ത വർഷം ഒരു വലിയ ഫ്ലാറ്റിലേക്ക് മാറാൻ ഞാൻ ആഗ്രഹിക്കുന്നു.', hi: 'मैं अगले साल बड़े फ़्लैट में जाने की उम्मीद कर रहा/रही हूँ।', ta: 'அடுத்த ஆண்டு பெரிய வீட்டுக்கு மாற நினைக்கிறேன்.' },
         { en: "Don't worry, I'll take care of it.", ml: 'വിഷമിക്കേണ്ട, ഞാൻ അത് നോക്കിക്കോളാം.', hi: 'चिंता मत कीजिए, मैं इसे संभाल लूँगा/लूँगी।', ta: 'கவலைப்படாதீர்கள், நான் அதைப் பார்த்துக்கொள்கிறேன்.' }
+      ] }
+  ],
+
+  /* Advanced: clinical communication for nurses. */
+  advanced: [
+    { id: 'c_a1', icon: '🩺', title: 'ISBAR handover',
+      focus: { en: 'Hand over in ISBAR order: Identify, Situation, Background, Assessment, Recommendation. Use short sentences and give the facts first.' },
+      phrases: [
+        { en: 'This is Anu, the registered nurse looking after Mr Lee in bed twelve.', why: 'Identify: say your name, your role and the patient before anything else.' },
+        { en: "I'm calling because his oxygen levels have dropped in the last hour.", why: 'Situation: one sentence with the main problem and when it started.' },
+        { en: 'He was admitted yesterday with pneumonia and has a history of heart failure.', why: 'Background: only what the listener needs to make a decision.' },
+        { en: 'He looks more breathless, and I think he is getting worse.', why: 'Assessment: say what you think is happening. Your clinical judgement is expected.' },
+        { en: "I'd like you to come and review him in the next ten minutes.", why: 'Recommendation: ask for a clear action, with a time.' },
+        { en: "Is there anything you'd like me to do while I wait?", why: 'Finish by checking what to do in the meantime, then repeat the plan back.' }
+      ] },
+    { id: 'c_a2', icon: '📣', title: 'Escalating a concern',
+      focus: { en: 'When you are worried about a patient, say so early and plainly. Start with "I\'m concerned", ask for a specific action, and say it again more firmly if nothing happens.' },
+      phrases: [
+        { en: "I'm concerned about Mrs Brown. Her breathing has changed.", why: '"I\'m concerned" is the phrase that tells a doctor this is not a routine call.' },
+        { en: 'Her blood pressure has dropped and she looks pale and sweaty.', why: 'Give what you can see and measure - facts are hard to ignore.' },
+        { en: 'I need you to review her now, please.', why: '"I need you to" is firm and polite. Do not soften it with "maybe" or "if you have time".' },
+        { en: "I'm still worried. I don't think this can wait.", why: 'If the first answer does not help, say it again. Repeating a concern is good practice, not rudeness.' },
+        { en: "I'd like a second opinion. Who else can I call?", why: 'A calm way to go higher when you are not being heard.' },
+        { en: 'Just to confirm, you want me to repeat the observations and call you back.', why: 'Read the plan back so that both of you have heard the same thing.' }
+      ] },
+    { id: 'c_a3', icon: '💬', title: 'Explaining a procedure',
+      focus: { en: 'Explain in plain words, one step at a time, and check understanding. Ask the patient to tell you what they understood - not "Do you understand?"' },
+      phrases: [
+        { en: "I'm going to put a small tube into the vein in your arm.", why: 'Plain words: "a small tube into the vein", not "a cannula".' },
+        { en: "You'll feel a sharp scratch, and then it will settle.", why: 'Tell the patient honestly what they will feel. It builds trust.' },
+        { en: 'This is so we can give you fluids and antibiotics.', why: 'Always give the reason. People agree more easily when they know why.' },
+        { en: "Is that all right with you? You can say no at any time.", why: 'Consent is a real question. Wait for the answer.' },
+        { en: 'Can you tell me in your own words what we are going to do?', why: 'Teach-back: this checks understanding better than "Do you understand?"' },
+        { en: 'Do you have any questions before we start?', why: 'Ask it, then pause. Silence gives the patient time to think.' }
+      ] },
+    { id: 'c_a4', icon: '💊', title: 'Medication safety',
+      focus: { en: 'Around medicines, clear and exact language prevents harm. Ask for a check, question an order that looks wrong, and never guess.' },
+      phrases: [
+        { en: 'Could you double-check this dose with me, please?', why: 'Asking for a second check is normal and expected, not a sign of weakness.' },
+        { en: 'Can you confirm your full name and date of birth for me?', why: 'Ask the patient to say it. Do not read the name out and wait for a "yes".' },
+        { en: 'Do you have any allergies to medicines?', why: 'Ask every time, even when the chart already says none.' },
+        { en: "I'm not comfortable giving this until the order is clarified.", why: 'A polite, firm way to stop when something looks wrong.' },
+        { en: 'This dose looks higher than usual. Could you check the order?', why: 'Question the order, not the person. It keeps the conversation calm.' },
+        { en: "I've given the morning dose and signed for it on the chart.", why: 'Say what is done and where it is recorded - a clear handover of medicines.' }
+      ] },
+    { id: 'c_a5', icon: '🤝', title: 'Difficult conversations with families',
+      focus: { en: 'With upset or worried relatives: slow down, name the feeling, be honest about what you know and do not know, and say what happens next.' },
+      phrases: [
+        { en: 'I can see this is very hard for you.', why: 'Name the feeling first. People listen better once they feel heard.' },
+        { en: "I'm sorry you've had to wait so long for an update.", why: 'An apology for the experience is not an admission of fault.' },
+        { en: "Let me tell you what I know, and what I don't know yet.", why: 'Honesty about limits is more trusted than a confident guess.' },
+        { en: "I can't promise that, but I can promise we will keep him comfortable.", why: 'Do not promise outcomes. Promise the care you can control.' },
+        { en: 'Would you like me to ask the doctor to speak with you?', why: 'Offer a next step so the family is not left with nothing.' },
+        { en: 'Take your time. I am here if you have any questions.', why: 'A short, kind close. Then stay quiet for a moment.' }
+      ] },
+    { id: 'c_a6', icon: '📝', title: 'Reporting an incident',
+      focus: { en: 'Report what happened in time order, with facts only - what you saw, what you did, who you told. No blame and no guessing.' },
+      phrases: [
+        { en: 'I need to report a fall that happened on my shift.', why: 'Open with what kind of incident it is, so the listener knows what is coming.' },
+        { en: 'I found her on the floor beside the bed at ten past two.', why: 'Say what you saw and when. "I found", not "she must have slipped".' },
+        { en: 'She was awake and talking, and said she had no pain.', why: 'Describe the patient\'s condition in plain facts.' },
+        { en: 'I checked her observations and informed the doctor straight away.', why: 'Say what you did, in the order you did it.' },
+        { en: 'I have completed the incident form and told the family.', why: 'Close the loop: the record and the people who needed to know.' },
+        { en: 'To prevent this, I suggest we move her closer to the nurses\' station.', why: 'End with a practical idea. Incident reports are for learning, not blame.' }
+      ] }
+  ],
+
+  /* Leadership: for nurses in charge of a shift or a team. */
+  leadership: [
+    { id: 'c_l1', icon: '🧭', title: 'Leading the shift huddle',
+      focus: { en: 'A huddle is short and standing. Say the purpose, the risks for today and who does what - then ask for concerns and close it on time.' },
+      phrases: [
+        { en: "Good morning, everyone. Let's keep this to five minutes.", why: 'Setting the time at the start keeps the huddle short and focused.' },
+        { en: 'We have two patients at high risk of falls today.', why: 'Lead with the risks. That is what the team needs most.' },
+        { en: 'We are one nurse short, so I have adjusted the allocation.', why: 'State the problem and your decision together. It shows you are in control.' },
+        { en: 'Priya, could you take the new admission in bed four?', why: 'Use the person\'s name and one clear task.' },
+        { en: 'Does anyone have a concern before we start?', why: 'Ask, then wait three seconds. People need a moment to speak up.' },
+        { en: "Thank you. Let's check in again at two o'clock.", why: 'Close with thanks and the next check-in time.' }
+      ] },
+    { id: 'c_l2', icon: '📋', title: 'Delegating clearly',
+      focus: { en: 'Good delegation has five parts: the right task, the right person, a clear instruction, a time, and a way to report back.' },
+      phrases: [
+        { en: "I'd like you to take over the wound dressings in room six.", why: '"I\'d like you to" is clear and respectful - better than "Can someone...?"' },
+        { en: 'Please have them finished before the doctors\' round.', why: 'Give a time. A task without a deadline is only a wish.' },
+        { en: 'Have you done this type of dressing before?', why: 'Check skill before you hand over the task. You stay accountable for it.' },
+        { en: 'Come and find me if anything looks different from yesterday.', why: 'Say exactly when to come back to you.' },
+        { en: 'What do you need from me to get this done?', why: 'Offers support without taking the task back.' },
+        { en: 'Thanks for taking that on. Let me know when it is done.', why: 'Thank them, and ask for a report back to close the loop.' }
+      ] },
+    { id: 'c_l3', icon: '🗣️', title: 'Giving feedback',
+      focus: { en: 'Give feedback in private, soon after the event. Describe what you saw, the effect it had, and what you would like next time. Talk about the action, not the person.' },
+      phrases: [
+        { en: "Have you got five minutes? I'd like to give you some feedback.", why: 'Ask first. It gives the person a moment to get ready to listen.' },
+        { en: 'I noticed the handover this morning missed the fluid balance.', why: '"I noticed" plus one fact. No "you always" or "you never".' },
+        { en: 'The night staff had to call back to find out.', why: 'Describe the effect. It explains why the feedback matters.' },
+        { en: 'What happened from your side?', why: 'Listen before you decide. There may be a reason you do not know.' },
+        { en: 'Next time, could you use the handover sheet as a checklist?', why: 'One clear request for the future is more useful than a long criticism.' },
+        { en: 'You handled that family very calmly yesterday. Well done.', why: 'Give positive feedback the same way: specific, and soon after.' }
+      ] },
+    { id: 'c_l4', icon: '⚖️', title: 'Managing conflict in the team',
+      focus: { en: 'Stay neutral, move the talk away from the ward floor, hear both sides, and bring it back to patient care and an agreed next step.' },
+      phrases: [
+        { en: "Let's step into the office and talk about this.", why: 'Move the conflict away from patients and other staff first.' },
+        { en: "I'd like to hear from each of you, one at a time.", why: 'It sets a fair rule and stops people interrupting each other.' },
+        { en: 'I can hear that you are both frustrated.', why: 'Name the feeling without taking a side.' },
+        { en: 'What we all want is safe care for the patients.', why: 'Bring both people back to the goal they share.' },
+        { en: 'What would a fair solution look like to you?', why: 'People keep to an agreement they helped to make.' },
+        { en: "So we have agreed on this. Let's review it at the end of the week.", why: 'Say the agreement out loud and set a time to review it.' }
+      ] },
+    { id: 'c_l5', icon: '🙋', title: 'Speaking up in meetings',
+      focus: { en: 'In meetings, get in early, make one point at a time and support it with an example from your ward. Disagree with the idea, politely, not with the person.' },
+      phrases: [
+        { en: 'Could I add something from the ward\'s point of view?', why: 'A polite way to take your turn without waiting to be asked.' },
+        { en: "I see it a little differently, and here's why.", why: 'Disagrees with the idea, not the person, and promises a reason.' },
+        { en: 'In the last month we have had three near misses on night shift.', why: 'A number from your own ward is stronger than an opinion.' },
+        { en: 'My suggestion is to trial this on one ward first.', why: 'Offer a small, practical next step - easier for the meeting to say yes to.' },
+        { en: 'Could we agree on who is responsible for this?', why: 'Moves the meeting from talk to action.' },
+        { en: "I'll send a short summary to everyone by Friday.", why: 'Volunteer a clear follow-up with a date. It shows leadership.' }
+      ] },
+    { id: 'c_l6', icon: '🛎️', title: 'Handling a complaint as the nurse in charge',
+      focus: { en: 'Introduce yourself as the nurse in charge, listen without interrupting, apologise for the experience, say what you will do and by when - then do it.' },
+      phrases: [
+        { en: "I'm the nurse in charge of this shift. How can I help?", why: 'Your role tells the person they have reached someone who can act.' },
+        { en: 'Thank you for telling me. I want to understand what happened.', why: 'Thanking a person for a complaint lowers the temperature at once.' },
+        { en: "I'm sorry that this has been your experience with us.", why: 'An apology for the experience - you have not yet agreed who was at fault.' },
+        { en: "Here is what I am going to do about it today.", why: 'Say a real action. Avoid "I will look into it" with nothing after it.' },
+        { en: 'I will come back to you before the end of my shift.', why: 'Give a time, and keep it - even if there is no news yet.' },
+        { en: 'If you would like to take this further, I can explain how.', why: 'People have the right to complain formally. Offering it shows you are not hiding anything.' }
       ] }
   ]
 };

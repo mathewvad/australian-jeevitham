@@ -2,25 +2,25 @@
 // the AI coach (a different website) always goes to the network. The Firebase sign-in scripts are
 // kept too, so returning users can open the app offline.
 // Bump VERSION whenever the app's files change, together with the ?v= numbers in index.html.
-const VERSION = 'v53';
+const VERSION = 'v54';
 const CACHE = 'english-coach-' + VERSION;
 const FILES = [
   './',
   'index.html',
-  'app.css?v=53',
-  'lessons.js?v=53',
-  'vocab.js?v=53',
-  'natives.js?v=53',
-  'uk.js?v=53',
-  'in.js?v=53',
-  'course.js?v=53',
-  'interview.js?v=53',
-  'ielts.js?v=53',
-  'oet.js?v=53',
-  'osce.js?v=53',
-  'pte.js?v=53',
-  'help.js?v=53',
-  'app.js?v=53',
+  'app.css?v=54',
+  'lessons.js?v=54',
+  'vocab.js?v=54',
+  'natives.js?v=54',
+  'uk.js?v=54',
+  'in.js?v=54',
+  'course.js?v=54',
+  'interview.js?v=54',
+  'ielts.js?v=54',
+  'oet.js?v=54',
+  'osce.js?v=54',
+  'pte.js?v=54',
+  'help.js?v=54',
+  'app.js?v=54',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -53,6 +53,8 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then((res) => {
+        // Only a good page is saved. On a server error, show the saved copy if there is one.
+        if (!res.ok) return caches.match('index.html').then((saved) => saved || res);
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put('index.html', copy));
         return res;

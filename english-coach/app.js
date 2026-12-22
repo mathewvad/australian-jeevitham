@@ -656,13 +656,18 @@
   /* ---------- Helpers ---------- */
   function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
   function shuffle(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  // Course lessons for one level (Beginner and Intermediate have a course; see course.js).
-  function courseUnits(level){ return (typeof COURSE !== 'undefined' && COURSE[level]) || []; }
-  function allCourseUnits(){ return courseUnits('beginner').concat(courseUnits('intermediate')); }
+  // Learners in healthcare (also anyone who has not chosen a field: the app is built for nurses first).
+  function healthLearner(){ return !profile || !profile.field || profile.field === 'Healthcare & Medical'; }
+  var COURSE_LEVELS = ['beginner', 'intermediate', 'advanced', 'leadership'];
+  function rawUnits(level){ return (typeof COURSE !== 'undefined' && COURSE[level]) || []; }
+  // Course lessons for one level (see course.js). The Advanced and Leadership lessons are written
+  // for nurses, so learners in other fields keep the practice links at those levels instead.
+  function courseUnits(level){ return (level === 'advanced' || level === 'leadership') && !healthLearner() ? [] : rawUnits(level); }
+  function allCourseUnits(){ return [].concat.apply([], COURSE_LEVELS.map(rawUnits)); }
   // The list a lesson belongs to: its course level, or the everyday lessons.
-  function lessonList(l){ return ['beginner', 'intermediate'].map(courseUnits).find(function(u){ return u.indexOf(l) >= 0; }) || curLessons(); }
+  function lessonList(l){ return COURSE_LEVELS.map(rawUnits).find(function(u){ return u.indexOf(l) >= 0; }) || curLessons(); }
   function lessonById(id){ return curLessons().find(function(l){ return l.id === id; }) || allCourseUnits().find(function(l){ return l.id === id; }); }
-  // The next course lesson to do at the learner's level (null when done or above Intermediate).
+  // The next course lesson to do at the learner's level (null when all are done, or the level has none).
   function nextCourseUnit(){
     var u = courseUnits(userLevel());
     return u.find(function(l){ return !state.done[l.id]; }) || null;
@@ -685,7 +690,11 @@
   // 16 kHz WAV to the server, which scores it with Azure Speech. Sound names only exist in Azure's
   // American English model; the sounds the drills train are the same in Australian English.
   // Without Azure (not set up, offline) the free word check is used instead.
-  var az = { off: false };
+  var az = { off: false, fails: 0 };
+  // Server answers that mean sound-by-sound scoring can't be used for now. The rest of this visit
+  // then uses the phone's own free check, so the learner is never stuck on a scoring fault.
+  function azDown(code){ return /^(no_azure|azure_quota|azure_error|daily_limit|busy_today|server_error)$/.test(code); }
+  function azFailed(){ az.fails++; if (az.fails >= 2) az.off = true; }
 
   // Starts recording now. Calls opts.level(0..1) while recording, and resolves with a WAV Blob
   // (or null if nothing was said). Returns { done: Promise, stop() }.
@@ -764,7 +773,8 @@
     return apiFetch(TALK_API.replace(/\/$/, '') + '/pron', {
       method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Access-Code': getCode(), 'X-Reference': refB64 }, body: wav
     }).then(function(r){ return r.json(); }).then(function(j){
-      if (j.error) { if (j.error === 'no_azure') az.off = true; throw new Error(j.error); }
+      if (j.error) { if (azDown(j.error)) az.off = true; throw new Error(j.error); }
+      az.fails = 0;
       return parseAzure(j);
     });
   }
@@ -777,7 +787,8 @@
         return apiFetch(TALK_API.replace(/\/$/, '') + '/pron', {
           method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Access-Code': getCode(), 'X-Unscripted': '1', 'X-Reference': '' }, body: wav
         }).then(function(r){ return r.json(); }).then(function(j){
-          if (j.error) { if (j.error === 'no_azure') az.off = true; throw new Error(j.error); }
+          if (j.error) { if (azDown(j.error)) az.off = true; throw new Error(j.error); }
+          az.fails = 0;
           var nb = j.NBest && j.NBest[0];
           if (!nb) return;
           var pa = nb.PronunciationAssessment || nb, d = (j.Duration || 0) / 1e7;
@@ -810,7 +821,7 @@
       '<div class="timer" id="stimer" hidden></div>' +
       '<textarea id="sans" class="ref" rows="5" placeholder="Your answer appears here after you speak. You can also type or correct it."></textarea>';
     var mic = el.querySelector('#smic'), label = el.querySelector('#slabel'), timer = el.querySelector('#stimer'), ans = el.querySelector('#sans');
-    var rec = null, busy = false, result = { text: '', secs: 0, pron: null }, la = null, pending = Promise.resolve();
+    var rec = null, busy = false, result = { text: '', secs: 0, pron: null }, la = null, pending = Promise.resolve(), blocked = false;
     function fmt(s){ s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
     ans.oninput = function(){ result.text = ans.value; };
     if (!useAzure) {
@@ -828,9 +839,10 @@
       rec = recordWav({ splitSec: 50, pauseMs: opts.pauseMs || 7000, waitMs: 10000, maxMs: maxSec * 1000,
         tick: function(t){ timer.textContent = fmt(maxSec - t); timer.classList.toggle('low', maxSec - t < 15); },
         level: function(v){ mic.style.transform = 'scale(' + (1 + v * 0.18).toFixed(3) + ')'; },
-        error: function(name){ if (name === 'NotAllowedError') label.textContent = 'Microphone is blocked. Please allow it for this site.'; } });
+        error: function(name){ blocked = name === 'NotAllowedError' || name === 'SecurityError'; } });
       pending = rec.done.then(function(wavs){
         rec = null; mic.classList.remove('live'); mic.style.transform = '';
+        if (blocked) { blocked = false; timer.hidden = true; label.textContent = 'Microphone is blocked. Allow it for this site, then tap again - or type your answer below.'; return; }
         if (!wavs || !wavs.length) { label.textContent = 'Didn\'t catch that - tap and try again'; return; }
         busy = true; mic.classList.add('busy'); mic.innerHTML = I.spinner; label.textContent = 'Listening back to your answer…';
         return scoreFree(wavs).then(function(r){
@@ -843,13 +855,19 @@
         });
       }).catch(function(){
         rec = null; busy = false; mic.classList.remove('live', 'busy'); mic.innerHTML = I.mic;
-        label.textContent = 'Couldn\'t process that - check your internet and try again, or type your answer.';
+        azFailed();
+        // Scoring is down: carry on with the phone's own speech recognition (free), so they can still answer.
+        if (az.off && SR) {
+          timer.hidden = true;
+          la = longAnswer(mic, label, ans);
+          label.textContent = 'Couldn\'t score that recording. Tap and say it again, or type your answer.';
+        } else label.textContent = 'Couldn\'t process that - check your internet and try again, or type your answer.';
       });
     };
     return {
-      get: function(){ return { text: ans.value.trim(), secs: result.secs, pron: result.pron, pauses: result.pauses, longPauses: result.longPauses }; },
+      get: function(){ return { text: ans.value.trim(), secs: result.secs + (la ? la.secs() : 0), pron: result.pron, pauses: result.pauses, longPauses: result.longPauses }; },
       // Stops any recording in progress and resolves once its words are in the answer box.
-      finish: function(){ if (rec) rec.stop(); return pending.catch(function(){}); },
+      finish: function(){ if (la) la.stop(); if (rec) rec.stop(); return pending.catch(function(){}); },
       flash: function(){ mic.classList.add('nudge'); label.textContent = 'Tap the microphone and start speaking now'; }
     };
   }
@@ -1007,15 +1025,17 @@
     var canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext));
     el.innerHTML = (SR || canRecord ? micButton('pmic') : '') +
       '<span class="mic-label" id="plabel">Tap and say it</span><div class="result" id="presult"></div>';
-    var mic = el.querySelector('#pmic'), label = el.querySelector('#plabel'), out = el.querySelector('#presult'), rec = null, busy = false, recording = null;
+    var mic = el.querySelector('#pmic'), label = el.querySelector('#plabel'), out = el.querySelector('#presult'), rec = null, busy = false, recording = null, blocked = false;
+    var BLOCKED = 'Microphone is blocked - allow it for this site, then tap again';
     if (!mic) { label.textContent = 'Speaking practice needs Chrome or Safari.'; return; }
     function browserCheck(ref){
       if (!SR) { label.textContent = 'Speaking practice works in Chrome.'; return; }
       mic.classList.add('live'); label.innerHTML = waveHtml() + 'Listening… tap to stop';
       rec = listen({
-        error: function(err){ if (err === 'not-allowed' || err === 'service-not-allowed') out.innerHTML = '<p class="heard">Microphone is blocked. Please allow it for this site.</p>'; },
+        error: function(err){ if (err === 'not-allowed' || err === 'service-not-allowed') blocked = true; },
         end: function(alts, secs){
           rec = null; mic.classList.remove('live');
+          if (blocked) { blocked = false; label.textContent = BLOCKED; return; }
           if (!alts.length) { label.textContent = 'Didn\'t catch that - tap and try again'; return; }
           var best = null, heard = '';
           alts.forEach(function(a){ var g = grade(ref, a); if (!best || g.score > best.score) { best = g; heard = a; } });
@@ -1037,7 +1057,7 @@
       var ref = (getRef() || '').trim();
       if (!ref) { label.textContent = 'Type a sentence first'; return; }
       stopSpeech();
-      if (az.off || !canRecord || !TALK_API || !hasAccess()) return browserCheck(ref);
+      if ((az.off && SR) || !canRecord || !TALK_API || !hasAccess()) return browserCheck(ref);
       // Start recording right here, inside the tap.
       mic.classList.add('live'); label.innerHTML = waveHtml() + 'Listening… speak now';
       // A word or two stops soon after it's said (2.5 s at most once they start); a sentence gets about 1 s per word.
@@ -1046,10 +1066,11 @@
         pauseMs: nWords <= 2 ? 700 : 1100, waitMs: 6000,
         maxMs: 20000, voiceMs: nWords <= 2 ? 2500 : Math.max(4000, nWords * 900 + 1500),
         level: function(v){ mic.style.transform = 'scale(' + (1 + v * 0.18).toFixed(3) + ')'; },
-        error: function(name){ if (name === 'NotAllowedError') out.innerHTML = '<p class="heard">Microphone is blocked. Please allow it for this site.</p>'; }
+        error: function(name){ blocked = name === 'NotAllowedError' || name === 'SecurityError'; }
       });
       recording.done.then(function(wav){
         recording = null; mic.classList.remove('live'); mic.style.transform = '';
+        if (blocked) { blocked = false; label.textContent = BLOCKED; return; }
         if (!wav) { label.textContent = 'Didn\'t catch that - tap and try again'; return; }
         busy = true; mic.classList.add('busy'); mic.innerHTML = I.spinner; label.textContent = 'Scoring…';
         return scoreWav(wav, ref).then(function(res){
@@ -1061,7 +1082,10 @@
         });
       }).catch(function(){
         recording = null; busy = false; mic.classList.remove('live', 'busy'); mic.innerHTML = I.mic; mic.style.transform = '';
-        label.textContent = az.off ? 'Tap to try again' : 'Couldn\'t score that - check your internet and tap to try again';
+        azFailed();
+        // Scoring is down: the next tap uses the phone's own free word check instead.
+        label.textContent = az.off && SR ? 'Couldn\'t score the sounds just now. Tap and say it again for a quick word check.'
+          : 'Couldn\'t score that - check your internet and tap to try again';
       });
     };
   }
@@ -1106,10 +1130,11 @@
     var st = startStatus();
     var core = HELP_STEPS.filter(function(s){ return s.check !== 'installed' && s.check !== 'plan'; });
     if (prefs.startHidden || core.every(function(s){ return st[s.check]; })) return '';
-    var next = HELP_STEPS.findIndex(function(s){ return !st[s.check] && !(s.check === 'installed' && (installSnoozed() || !(installPrompt || isIOS()))); });
+    // Home shows only the next step; the whole list is in the guide.
+    var next = core.find(function(s){ return !st[s.check]; });
     var done = HELP_STEPS.filter(function(s){ return st[s.check]; }).length;
     return '<div class="card pad home-card start"><div class="chart-head"><b>Start here</b><span>' + done + ' of ' + HELP_STEPS.length + ' done</span></div>' +
-      HELP_STEPS.map(function(s, i){ return stepRow(s, i, st[s.check], i === next); }).join('') +
+      stepRow(next, HELP_STEPS.indexOf(next), false, true) +
       '<div class="row" style="margin-top:10px"><a class="btn ghost sm" href="#/help">Full guide</a><button class="btn ghost sm" id="startHide" type="button">Hide</button></div></div>';
   }
   // Choose the coach's voice: a natural Australian voice, or the phone's own.
@@ -1193,14 +1218,27 @@
         : wait ? 'Next level exam (' + esc(nx.name) + ') from <b>' + esc(niceDate(wait)) + '</b>'
         : '<b>Your ' + esc(nx.name) + ' exam is ready</b> - pass with 80% to move up') + I.chev + '</div></a>';
   }
-  // Today's plan: the weakest sound, one conversation, and the level test or own-sentence practice.
-  function planCard(){
-    var today = state.days[dayKey(new Date())] || {}, dayNo = Math.floor(Date.now() / 864e5);
+  // Today's sound drill (the weakest scored sound, else one that changes each day) and today's conversation.
+  function todaySound(){
     var scored = curSounds().filter(function(s){ return soundAvg(s.id) !== null; }).sort(function(a, b){ return soundAvg(a.id) - soundAvg(b.id); });
-    var snd = scored.length && soundAvg(scored[0].id) < 85 ? scored[0] : curSounds()[dayNo % curSounds().length];
-    var lead = talkScenes(), scene = lead[dayNo % lead.length];
-    var tasks = [
-      { href: '#/sound/' + snd.id, title: 'Sound drill: ' + snd.title, sub: soundAvg(snd.id) !== null ? 'Your weakest sound - ' + soundAvg(snd.id) + '% so far' : 'Say 3 words or sentences', done: (today.drills || 0) >= 3 },
+    return scored.length && soundAvg(scored[0].id) < 85 ? scored[0] : curSounds()[Math.floor(Date.now() / 864e5) % curSounds().length];
+  }
+  function todayScene(){ var lead = talkScenes(); return lead[Math.floor(Date.now() / 864e5) % lead.length] || null; }
+  // Conversations need an account and the AI coach; guests get practice that works without them.
+  function canTalk(){ return !!TALK_API && hasAccess() && !isGuest(); }
+  // Today's plan: the weakest sound, one conversation, and the level test or own-sentence practice.
+  // Guests get three tasks that need no account: a sound drill, a lesson and their own sentences.
+  function planCard(){
+    var today = state.days[dayKey(new Date())] || {};
+    var snd = todaySound(), scene = todayScene();
+    var soundTask = { href: '#/sound/' + snd.id, title: 'Sound drill: ' + snd.title, sub: soundAvg(snd.id) !== null ? 'Your weakest sound - ' + soundAvg(snd.id) + '% so far' : 'Say 3 words or sentences', done: (today.drills || 0) >= 3 };
+    var unit = nextCourseUnit() || curLessons().find(function(l){ return !state.done[l.id]; }) || curLessons()[0];
+    var tasks = !canTalk() || !scene ? [
+      soundTask,
+      { href: '#/lesson/' + unit.id, title: 'Lesson: ' + unit.title, sub: 'Learn ' + unit.phrases.length + ' phrases, then take the quiz', done: (today.lessons || 0) >= 1 },
+      { href: '#/practise', title: 'Say a sentence from your work', sub: 'Practise 3 of your own sentences', done: (today.paN || today.pronN || 0) >= 6 }
+    ] : [
+      soundTask,
       { href: '#/talk/' + scene.id, title: 'Conversation: ' + scene.title, sub: 'Reply at least 5 times', done: (today.turns || 0) >= 5 },
       myLevelInfo() && nextLevel() && !nextExamDate()
         ? { href: '#/exam', title: 'Take your ' + nextLevel().name + ' exam', sub: 'Pass with 80% to move up a level', done: false }
@@ -1221,13 +1259,15 @@
     return '<a class="card cta fix-cta" href="#/feedback"><span class="ic">' + I.send + '</span><span><b>Tell us what to fix</b><span>English Coach is in beta. Something wrong, confusing or missing? Tell us - every message is read.</span></span><span class="chev">' + I.chev + '</span></a>';
   }
 
-  // Learners who have their level but haven't talked yet: one big button straight into their first AI conversation.
-  function talkNudgeCard(){
-    if (!TALK_API || !hasAccess() || isGuest() || !myLevelInfo() || startStatus().talk) return '';
-    var s = talkScenes()[0];
-    return '<a class="card cta primary talk-cta" href="' + (s ? '#/talk/' + s.id : '#/talk') + '"><span class="ic">' + I.chat + '</span><span><b>Start your first conversation</b><span>' +
-      (s ? 'Talk with your AI coach: ' + esc(s.title) + (s.who ? ' with ' + esc(s.who) : '') + '. ' : 'Talk with your AI coach. ') +
+  // Speak now: one big button at the top of Home. Learners with an account go straight into today's
+  // conversation; guests go to today's sound drill, which needs no account.
+  function speakNowCard(){
+    var s = canTalk() ? todayScene() : null, snd = todaySound();
+    if (s) return '<a class="card cta primary talk-cta speak-now" href="#/talk/' + s.id + '"><span class="ic">' + I.mic + '</span><span><b>Speak now</b><span>' +
+      'Today\'s conversation: ' + esc(s.title) + (s.who ? ' with ' + esc(s.who) : '') + '. ' +
       'Speak or type for about 3 minutes - your coach shows a better way to say things.</span></span><span class="chev">' + I.chev + '</span></a>';
+    return '<a class="card cta primary talk-cta speak-now" href="#/sound/' + snd.id + '"><span class="ic">' + I.mic + '</span><span><b>Speak now</b><span>' +
+      'Today\'s sound drill: ' + esc(snd.title) + '. Say 3 words and see your score' + (isGuest() ? ' - no account needed.' : '.') + '</span></span><span class="chev">' + I.chev + '</span></a>';
   }
 
   function home(){
@@ -1250,23 +1290,26 @@
       '<h1 class="title">' + (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') + (profile && profile.name ? ', ' + esc(profile.name.split(' ')[0]) : '') + '</h1>' +
       '<a class="acct-link" href="#/account"><span class="avatar sm">' + esc(((profile && profile.name) || '?').charAt(0).toUpperCase()) + '</span>My account</a>' +
       '<p class="lede">Speak confident ' + eng().name + ' for life and work in ' + eng().country + ', with a coach that listens and gives you feedback.</p>' +
+      speakNowCard() +
       (!me && getCode() ? '<a class="card cta signin-cta" href="#/signin"><span class="ic">' + I.check + '</span><span><b>Create your account</b><span>Sign in with Google or email to get your level, the placement test and weekly exams. Access codes will stop working soon.</span></span><span class="chev">' + I.chev + '</span></a>' : '') +
       guestCta('Create your account', 'Unlock conversations with the AI coach, pronunciation scores, natural voices and level exams.') +
-      levelCard() + talkNudgeCard() + pushCard() + installCard() + notice + startCard() + (hasAccess() ? quotaHtml() : '') +
-      planCard() + skillsCard() + fixCard() +
+      notice + planCard() + mistakeCard() + levelCard() + startCard() + pushCard() + installCard() + (hasAccess() ? quotaHtml() : '') +
+      '<details class="fold"><summary><b>Your progress</b><span>' + currentStreak() + '-day streak · ' + speakMin + ' min this week</span></summary>' +
+      skillsCard() +
       '<div class="stats">' +
         tile('Day streak', currentStreak(), currentStreak() === 1 ? 'day' : 'days', 'Practise daily to keep it') +
         tile('Speaking time', speakMin, 'min', 'Last 7 days') +
         tile('Words used', Object.keys(state.vocab).length, '', 'Different words you\'ve spoken') +
         tile('Lessons done', doneCount, '/ ' + curLessons().length, 'Quizzes completed') +
       '</div>' +
-      '<div class="card chart-card"><div class="chart-head"><b>Speaking minutes</b><span>Last 7 days</span></div>' + chartSvg(week) + '</div>' +
+      '<div class="card chart-card"><div class="chart-head"><b>Speaking minutes</b><span>Last 7 days</span></div>' + chartSvg(week) + '</div></details>' +
       '<a class="card cta" href="#/lesson/' + next.id + '"><span class="ic">' + I.book + '</span><span><b>Continue lessons</b><span>' + esc(next.title) + '</span></span><span class="chev">' + I.chev + '</span></a>' +
       (state.phrases.length ? '<h2 class="section-title">Saved power phrases</h2><div class="phrase-list">' + state.phrases.slice().reverse().map(function(p, i){
         return '<div class="card phrase"><div><b>' + esc(p.phrase) + '</b><span>' + esc(p.meaning) + '</span></div>' +
           '<button class="icon-btn" data-say="' + esc(p.phrase) + '" aria-label="Listen">' + I.speaker + '</button>' +
           '<button class="icon-btn" data-del="' + (state.phrases.length - 1 - i) + '" aria-label="Remove">' + I.x + '</button></div>';
-      }).join('') + '</div>' : '')
+      }).join('') + '</div>' : '') +
+      fixCard()
     );
     app.querySelectorAll('[data-say]').forEach(function(b){ b.onclick = function(){ speak(b.dataset.say); }; });
     app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ state.phrases.splice(+b.dataset.del, 1); save(); home(); }; });
@@ -1280,34 +1323,42 @@
   /* ---------- Learn ---------- */
   function learn(){
     setTab('learn');
+    var health = healthLearner(), toFix = mistakeList().filter(function(m){ return !m.ok; }).length;
+    var it = {
+      sounds: '<a class="card item" href="#/sounds"><span class="num">' + I.mic + '</span><span class="t"><h2>Sound drills</h2><span class="sub">V/W, TH, Z, F/P and more - every sound scored</span></span></a>',
+      listen: '<a class="card item" href="#/listen"><span class="num">' + I.speaker + '</span><span class="t"><h2>Listening: older patients</h2><span class="sub">' + eng().listenSub + (state.listenBest != null ? ' · best ' + state.listenBest + '%' : '') + '</span></span></a>',
+      fluency: '<a class="card item" href="#/fluency"><span class="num">' + I.mic + '</span><span class="t"><h2>1-minute speaking check' + lockPill() + '</h2><span class="sub">Pronunciation, grammar, vocabulary, pace, pauses and fillers in one report</span></span></a>',
+      oet: (myEnglish() === 'in' ? '' : '<a class="card item" href="#/oet"><span class="num">' + I.check + '</span><span class="t"><h2>OET Speaking (Nursing)</h2><span class="sub">10 role-plays with a 3-minute prep and 5-minute talk, marked on all 9 criteria</span></span></a>'),
+      osce: (myEnglish() === 'in' ? '' : '<a class="card item" href="#/osce"><span class="num">' + I.check + '</span><span class="t"><h2>Nurse OSCE practice' + lockPill() + '</h2><span class="sub">' + OSCE.stations.length + ' NMBA-style stations: safety, assessment, ISBAR, medicines - marked like the exam</span></span></a>'),
+      pte: '<a class="card item" href="#/pte"><span class="num">' + I.check + '</span><span class="t"><h2>PTE Speaking' + lockPill() + '</h2><span class="sub">Read Aloud, Repeat Sentence, Describe Image, Re-tell Lecture and more, with scores out of 90</span></span></a>',
+      ielts: '<a class="card item" href="#/ielts"><span class="num">' + I.check + '</span><span class="t"><h2>IELTS Speaking</h2><span class="sub">Parts 1-3, cue cards with timers, full mock test, band scores on the 4 criteria</span></span></a>',
+      interview: '<a class="card item" href="#/interview"><span class="num">' + I.chat + '</span><span class="t"><h2>Interview preparation</h2><span class="sub">20 healthcare interview questions, model answers and AI feedback</span></span></a>',
+      vocab: '<a class="card item" href="#/vocab"><span class="num">' + I.book + '</span><span class="t"><h2>Vocabulary</h2><span class="sub">' + curVocab().reduce(function(a, t){ return a + t.words.length; }, 0) + ' words from Beginner to Leadership: everyday life, work and healthcare</span></span></a>',
+      practise: '<a class="card item" href="#/practise"><span class="num">' + I.pencil + '</span><span class="t"><h2>Practise any sentence</h2><span class="sub">Type your own words and get scored saying them</span></span></a>',
+      exam: '<a class="card item" href="#/exam"><span class="num">' + I.check + '</span><span class="t"><h2>Your level and exams' + lockPill() + '</h2><span class="sub">' + (myLevelInfo() ? 'You are ' + esc(levelById(userLevel()).name) + (nextLevel() ? ' · ' + (nextExamDate() ? 'next exam ' + esc(niceDate(nextExamDate())) : 'exam ready now') : '') : 'Take the placement test') + '</span></span></a>',
+      everyday: '<a class="card item" href="#/everyday"><span class="num">' + I.chat + '</span><span class="t"><h2>' + eng().everyday + '</h2><span class="sub">' + curLessons().length + ' lessons of everyday phrases' + (nativeLang() !== 'en' ? ' with ' + NATIVES[nativeLang()] + ' meanings' : '') + (quizzesDone() ? ' · ' + quizzesDone() + '/' + curLessons().length + ' quizzes done' : '') + '</span></span></a>',
+      slang: '<a class="card item" href="#/slang"><span class="num">' + I.cards + '</span><span class="t"><h2>' + eng().slang + '</h2><span class="sub">' + curSlang().length + ' ' + eng().slangSub + '</span></span></a>',
+      mistakes: '<a class="card item" href="#/mistakes"><span class="num">' + I.restart + '</span><span class="t"><h2>Mistake Bank</h2><span class="sub">' +
+        (toFix ? toFix + (toFix === 1 ? ' sentence' : ' sentences') + ' to fix from your conversations' : 'Your coach\'s corrections, saved for you to say again') + '</span></span></a>'
+    };
     render(
       '<span class="eyebrow">Practise speaking</span>' +
       '<h1 class="title">Learn</h1>' +
       (myLevelInfo() ? '<a class="card cta course-cta" href="#/course"><span class="ic">' + I.book + '</span><span><b>Your course · ' + esc(levelById(userLevel()).name) + '</b><span>' +
-        (nextCourseUnit() ? 'Next lesson: ' + esc(nextCourseUnit().title) : courseUnits(userLevel()).length ? 'All ' + courseUnits(userLevel()).length + ' lessons done - take the level exam' : 'Practice for your level, step by step') +
+        (nextCourseUnit() ? 'Next lesson: ' + esc(nextCourseUnit().title) : courseUnits(userLevel()).length ? 'All ' + courseUnits(userLevel()).length + ' lessons done - ' + (nextLevel() ? 'take the level exam' : 'well done') : 'Practice for your level, step by step') +
         '</span></span><span class="chev">' + I.chev + '</span></a>' : '') +
       examCard() +
-      '<div class="list two">' +
-        '<a class="card item" href="#/sounds"><span class="num">' + I.mic + '</span><span class="t"><h2>Sound drills</h2><span class="sub">V/W, TH, Z, F/P and more - every sound scored</span></span></a>' +
-        '<a class="card item" href="#/listen"><span class="num">' + I.speaker + '</span><span class="t"><h2>Listening: older patients</h2><span class="sub">' + eng().listenSub + (state.listenBest != null ? ' · best ' + state.listenBest + '%' : '') + '</span></span></a>' +
-        '<a class="card item" href="#/fluency"><span class="num">' + I.mic + '</span><span class="t"><h2>1-minute speaking check' + lockPill() + '</h2><span class="sub">Pronunciation, grammar, vocabulary, pace, pauses and fillers in one report</span></span></a>' +
-        (myEnglish() === 'in' ? '' : '<a class="card item" href="#/oet"><span class="num">' + I.check + '</span><span class="t"><h2>OET Speaking (Nursing)</h2><span class="sub">10 role-plays with a 3-minute prep and 5-minute talk, marked on all 9 criteria</span></span></a>') +
-        (myEnglish() === 'in' ? '' : '<a class="card item" href="#/osce"><span class="num">' + I.check + '</span><span class="t"><h2>Nurse OSCE practice' + lockPill() + '</h2><span class="sub">' + OSCE.stations.length + ' NMBA-style stations: safety, assessment, ISBAR, medicines - marked like the exam</span></span></a>') +
-        '<a class="card item" href="#/pte"><span class="num">' + I.check + '</span><span class="t"><h2>PTE Speaking' + lockPill() + '</h2><span class="sub">Read Aloud, Repeat Sentence, Describe Image, Re-tell Lecture and more, with scores out of 90</span></span></a>' +
-        '<a class="card item" href="#/ielts"><span class="num">' + I.check + '</span><span class="t"><h2>IELTS Speaking</h2><span class="sub">Parts 1-3, cue cards with timers, full mock test, band scores on the 4 criteria</span></span></a>' +
-        '<a class="card item" href="#/interview"><span class="num">' + I.chat + '</span><span class="t"><h2>Interview preparation</h2><span class="sub">20 healthcare interview questions, model answers and AI feedback</span></span></a>' +
-        '<a class="card item" href="#/vocab"><span class="num">' + I.book + '</span><span class="t"><h2>Vocabulary</h2><span class="sub">' + curVocab().reduce(function(a, t){ return a + t.words.length; }, 0) + ' words from Beginner to Leadership: everyday life, work and healthcare</span></span></a>' +
-        '<a class="card item" href="#/practise"><span class="num">' + I.pencil + '</span><span class="t"><h2>Practise any sentence</h2><span class="sub">Type your own words and get scored saying them</span></span></a>' +
-        '<a class="card item" href="#/exam"><span class="num">' + I.check + '</span><span class="t"><h2>Your level and exams' + lockPill() + '</h2><span class="sub">' + (myLevelInfo() ? 'You are ' + esc(levelById(userLevel()).name) + (nextLevel() ? ' · ' + (nextExamDate() ? 'next exam ' + esc(niceDate(nextExamDate())) : 'exam ready now') : '') : 'Take the placement test') + '</span></span></a>' +
-        '<a class="card item" href="#/everyday"><span class="num">' + I.chat + '</span><span class="t"><h2>' + eng().everyday + '</h2><span class="sub">' + curLessons().length + ' lessons of everyday phrases' + (nativeLang() !== 'en' ? ' with ' + NATIVES[nativeLang()] + ' meanings' : '') + (quizzesDone() ? ' · ' + quizzesDone() + '/' + curLessons().length + ' quizzes done' : '') + '</span></span></a>' +
-        '<a class="card item" href="#/slang"><span class="num">' + I.cards + '</span><span class="t"><h2>' + eng().slang + '</h2><span class="sub">' + curSlang().length + ' ' + eng().slangSub + '</span></span></a>' +
-      '</div>'
+      (health ? '<h2 class="section-title">For nurses</h2><div class="list two">' + it.oet + it.osce + it.listen + it.interview + '</div>' : '') +
+      '<h2 class="section-title">Speaking practice</h2><div class="list two">' + it.sounds + it.fluency + it.practise + it.mistakes + '</div>' +
+      '<details class="fold"><summary><b>More</b><span>IELTS, PTE, vocabulary, everyday phrases</span></summary><div class="list two">' +
+        (health ? '' : it.listen + it.interview + it.oet + it.osce) + it.pte + it.ielts + it.vocab + it.exam + it.everyday + it.slang + '</div></details>'
     );
   }
   function quizzesDone(){ return curLessons().filter(function(l){ return state.done[l.id]; }).length; }
 
   // Your course: the four levels in order. Beginner and Intermediate have lessons; Advanced and
-  // Leadership point to the practice that fits them. Levels above yours are locked until you pass.
+  // Leadership have nurse lessons (for healthcare learners) and point to the practice that fits
+  // them. Levels above yours are locked until you pass.
   function coursePage(){
     setTab('learn');
     var mine = LEVELS.findIndex(function(x){ return x.id === userLevel(); });
@@ -1335,7 +1386,8 @@
                   (state.done[u.id] ? ' <span class="pill good">Quiz ' + state.best[u.id] + '%</span>' : '') + '</span>') + '</span>';
               return locked ? '<div class="card item locked">' + inner + '</div>' : '<a class="card item" href="#/lesson/' + u.id + '">' + inner + '</a>';
             }).join('') + '</div>'
-          : '<div class="list two">' + more[lv.id].map(function(m){
+          : '';
+        if (more[lv.id]) body += '<div class="list two">' + more[lv.id].map(function(m){
               var inner = '<span class="num">' + m[1] + '</span><span class="t"><h2>' + esc(m[2]) + '</h2><span class="sub">' + esc(m[3]) + '</span></span>';
               return locked ? '<div class="card item locked">' + inner + '</div>' : '<a class="card item" href="' + m[0] + '">' + inner + '</a>';
             }).join('') + '</div>';
@@ -1383,6 +1435,7 @@
         natHtml(p, 'phrase-ml', 'p') +
         '<div class="listen-row"><button class="btn" id="play">' + I.speaker + 'Listen</button><button class="btn" id="slow">' + I.speaker + 'Slow</button></div>' +
         natHtml(p, 'tip', 'p', 'tip') +
+        (p.why ? '<p class="tip why-en">' + esc(p.why) + '</p>' : '') +
         '<div class="speak-zone" id="practice"></div>' +
       '</article>' +
       '<div class="nav">' +
@@ -1395,6 +1448,69 @@
     document.getElementById('play').onclick = function(){ speak(said); };
     document.getElementById('slow').onclick = function(){ speak(said, true); };
     practiceCard(document.getElementById('practice'), function(){ return p.en; });
+  }
+
+  /* ---------- Mistake Bank: the coach's corrections, kept on this phone to say again ---------- */
+  // Nothing here uses the AI coach: the corrections were already made during the conversation.
+  function mistakeList(){ if (!Array.isArray(state.mistakes)) state.mistakes = []; return state.mistakes; }
+  function plainText(t){ return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function noteMistake(said, better, why, scene, kind){
+    said = String(said || '').trim().slice(0, 300); better = String(better || '').trim().slice(0, 300);
+    var key = plainText(better), list = mistakeList();
+    if (!said || !key || key === plainText(said) || list.some(function(m){ return plainText(m.better) === key; })) return;
+    list.push({ said: said, better: better, why: String(why || '').trim().slice(0, 300), scene: scene || '', day: dayKey(new Date()), kind: kind, ok: 0 });
+    // Keep 60 at most: drop a fixed one first, else the oldest.
+    while (list.length > 60) { var i = list.findIndex(function(m){ return m.ok; }); list.splice(i < 0 ? 0 : i, 1); }
+    save();
+  }
+  // Home: a reminder while there are sentences still to fix.
+  function mistakeCard(){
+    var open = mistakeList().filter(function(m){ return !m.ok; });
+    if (!open.length) return '';
+    var old = open.some(function(m){ return m.day !== dayKey(new Date()); });
+    return '<a class="card cta" href="#/mistakes"><span class="ic">' + I.restart + '</span><span><b>' + (old ? 'Fix your mistakes from last time' : 'Your Mistake Bank') + '</b><span>' +
+      open.length + (open.length === 1 ? ' sentence' : ' sentences') + ' from your conversations to say the better way - about 2 minutes.</span></span><span class="chev">' + I.chev + '</span></a>';
+  }
+  function mistakesPage(i){
+    setTab('learn');
+    var list = mistakeList(), open = list.filter(function(m){ return !m.ok; }), fixed = list.filter(function(m){ return m.ok; });
+    i = Math.max(0, Math.min(i || 0, open.length - 1));
+    var m = open[i];
+    render(
+      '<a class="back" href="#/learn">' + I.back + 'Learn</a>' +
+      '<span class="eyebrow">From your conversations</span>' +
+      '<h1 class="title">Mistake Bank</h1>' +
+      '<p class="lede">Sentences your coach corrected. Listen, then say the better version - a score of 80% or more moves it to Fixed. Saved on this phone only.</p>' +
+      (m ? '<article class="card pad" style="margin-top:16px">' +
+          '<span class="count">' + (i + 1) + ' of ' + open.length + ' to fix' + (m.scene ? ' · ' + esc(m.scene) : '') + '</span>' +
+          '<p class="mb-lbl">You said</p><p class="mb-said">' + esc(m.said) + '</p>' +
+          '<p class="mb-lbl">Better</p><p class="phrase-en">' + esc(m.better) + '</p>' +
+          (m.why ? '<p class="mb-why">' + esc(m.why) + '</p>' : '') +
+          '<div class="listen-row"><button class="btn" id="play" type="button">' + I.speaker + 'Listen</button><button class="btn" id="slow" type="button">' + I.speaker + 'Slow</button></div>' +
+          '<div class="speak-zone" id="practice"></div>' +
+          '<p class="mb-msg" id="mbMsg" role="status"></p>' +
+        '</article>' +
+        '<div class="nav"><button class="btn ghost" id="mbDel" type="button">' + I.x + 'Remove</button>' +
+          '<button class="btn primary" id="mbNext" type="button"' + (open.length > 1 ? '' : ' hidden') + '>Next' + I.chev + '</button></div>'
+      : '<div class="card pad" style="margin-top:16px"><b>' + (fixed.length ? 'All fixed - well done!' : 'Nothing to fix yet') + '</b>' +
+        '<p class="lede">When your coach shows a better way to say something in a conversation, the sentence is saved here for you to practise.</p>' +
+        '<div class="row" style="margin-top:14px"><a class="btn primary" href="#/talk">Start a conversation' + I.chev + '</a></div></div>') +
+      (fixed.length ? '<details class="fold"><summary><b>Fixed</b><span>' + fixed.length + (fixed.length === 1 ? ' sentence' : ' sentences') + '</span></summary><div class="phrase-list" style="margin-top:8px">' +
+        fixed.slice().reverse().map(function(x){ return '<div class="card phrase"><div><b>' + esc(x.better) + '</b><span>You said: ' + esc(x.said) + '</span></div></div>'; }).join('') + '</div></details>' : '')
+    );
+    if (!m) return;
+    document.getElementById('play').onclick = function(){ speak(m.better); };
+    document.getElementById('slow').onclick = function(){ speak(m.better, true); };
+    document.getElementById('mbDel').onclick = function(){ stopSpeech(); list.splice(list.indexOf(m), 1); save(); mistakesPage(i); };
+    var nx = document.getElementById('mbNext');
+    // Once this one is fixed it leaves the list, so the same position holds the next sentence.
+    nx.onclick = function(){ stopSpeech(); mistakesPage(m.ok ? i : (i + 1) % open.length); };
+    practiceCard(document.getElementById('practice'), function(){ return m.better; }, function(res){
+      if (m.ok || !res || !(res.pron >= 80)) return;
+      m.ok = 1; logDay({ fixes: 1 }); save();
+      document.getElementById('mbMsg').textContent = 'Fixed - well done! It is now in your Fixed list.';
+      nx.hidden = false; nx.innerHTML = (open.length > 1 ? 'Next' : 'Done') + I.chev;
+    });
   }
 
   /* ---------- Practise any sentence ---------- */
@@ -1477,15 +1593,16 @@
   // listen in short sessions and start the next one straight away while the learner keeps talking.
   // Stops after about 4 seconds of silence, or when they tap the mic again.
   function longAnswer(mic, label, ans){
-    var recording = false, quietSince = 0, rec = null, secs = 0;
-    function stopUI(msg){ recording = false; mic.classList.remove('live'); label.textContent = msg || 'Tap to add more'; }
+    var recording = false, quietSince = 0, rec = null, secs = 0, blocked = false;
+    function stopUI(msg){ recording = false; mic.classList.remove('live'); label.textContent = msg || (blocked ? 'Microphone is blocked - allow it for this site, or type your answer.' : 'Tap to add more'); }
     function chunk(){
       var before = ans.value.trim() ? ans.value.trim() + ' ' : '';
       rec = listen({
         interim: function(t){ ans.value = before + t; },
-        error: function(err){ if (err === 'not-allowed' || err === 'service-not-allowed') stopUI('Microphone is blocked - please allow it for this site.'); },
+        error: function(err){ if (err === 'not-allowed' || err === 'service-not-allowed') { blocked = true; stopUI(); } },
         end: function(alts, total, speaking){
           rec = null;
+          if (blocked) return;
           if (alts[0]) { ans.value = before + alts[0]; secs += speaking; quietSince = 0; }
           else if (!quietSince) quietSince = Date.now();
           if (recording && (!quietSince || Date.now() - quietSince < 4000)) { chunk(); return; }
@@ -1496,7 +1613,7 @@
     if (mic) mic.onclick = function(){
       if (recording) { recording = false; if (rec) rec.stop(); stopUI(); return; }
       stopSpeech();
-      recording = true; quietSince = 0;
+      recording = true; quietSince = 0; blocked = false;
       mic.classList.add('live'); label.innerHTML = waveHtml() + 'Listening… tap when you\'ve finished';
       chunk();
     };
@@ -1590,11 +1707,11 @@
             }
             var pr = r.pron ? r.pron.accuracy : null;
             out.innerHTML = '<div class="metrics">' +
-              tile('Pronunciation', pr, pr == null ? '' : '/100', pr == null ? '' : pr >= 85 ? 'good' : pr >= 70 ? 'ok' : 'low', pr == null ? 'Set up Azure scoring to measure this' : pr >= 85 ? 'Clear and easy to understand' : 'Try the sound drills for your weakest sounds') +
+              tile('Pronunciation', pr, pr == null ? '' : '/100', pr == null ? '' : pr >= 85 ? 'good' : pr >= 70 ? 'ok' : 'low', pr == null ? 'Not measured this time' : pr >= 85 ? 'Clear and easy to understand' : 'Try the sound drills for your weakest sounds') +
               tile('Grammar', d.grammar, '/100', d.grammar >= 80 ? 'good' : d.grammar >= 60 ? 'ok' : 'low', esc(d.grammar_note)) +
               tile('Vocabulary', d.vocabulary, '/100', d.vocabulary >= 80 ? 'good' : d.vocabulary >= 60 ? 'ok' : 'low', esc(d.vocab_note)) +
               tile('Pace', wpm, ' words/min', wpm == null ? '' : wpm >= 110 && wpm <= 165 ? 'good' : wpm >= 90 && wpm <= 185 ? 'ok' : 'low', wpm == null ? '' : wpm < 110 ? 'A little slow - aim for 120-160' : wpm > 165 ? 'Quite fast - slow down so every word is clear' : 'A natural pace') +
-              tile('Pauses', pausesPm, ' per min', pausesPm == null ? '' : pausesPm <= 4 ? 'good' : pausesPm <= 8 ? 'ok' : 'low', pausesPm == null ? 'Set up Azure scoring to count pauses' : (r.longPauses ? r.longPauses + ' long pause' + (r.longPauses === 1 ? '' : 's') + '. ' : '') + (pausesPm <= 4 ? 'Smooth speech' : 'Use phrases like "Let me think…" instead of silence')) +
+              tile('Pauses', pausesPm, ' per min', pausesPm == null ? '' : pausesPm <= 4 ? 'good' : pausesPm <= 8 ? 'ok' : 'low', pausesPm == null ? 'Not counted this time' : (r.longPauses ? r.longPauses + ' long pause' + (r.longPauses === 1 ? '' : 's') + '. ' : '') + (pausesPm <= 4 ? 'Smooth speech' : 'Use phrases like "Let me think…" instead of silence')) +
               tile('Filler words', fillers, '', fillers <= 1 ? 'good' : fillers <= 3 ? 'ok' : 'low', fillers <= 1 ? 'Very few fillers' : 'Pause briefly instead of "basically", "actually", "umm"') +
               '</div>' +
               '<div class="coach better-ans"><p class="count">Your talk, improved</p><p>' + esc(d.better) + '</p><div class="listen-row"><button class="btn sm" type="button" id="hearB">' + I.speaker + 'Listen</button></div></div>';
@@ -2309,7 +2426,7 @@
         out.innerHTML = '<article class="card pad level-card"><div class="lv"><b>' + score + '</b><span>Estimated score /90</span></div><div class="lv"><b>' + g.score + '%</b><span>Words said</span></div></article>' +
           '<article class="card pad">' + bars([['Content', content, id === 'rs' ? 3 : 5], ['Oral fluency', flu, 5], ['Pronunciation', pro, 5]]) +
             '<div class="words" style="margin-top:12px">' + g.words.map(function(x){ return '<span class="w ' + x.cls + '">' + esc(x.w) + '</span>'; }).join(' ') + '</div>' +
-            (az1 ? '' : '<p class="muted" style="margin-top:8px">Sign in on Chrome for fluency and pronunciation scores.</p>') + '</article>' +
+            (az1 ? '' : '<p class="muted" style="margin-top:8px">' + (hasAccess() ? 'Fluency and pronunciation scores were not available this time.' : 'Sign in for fluency and pronunciation scores.') + '</p>') + '</article>' +
           (az1 ? '<h2 class="section-title">Your sounds</h2><article class="card pad" id="azbox"></article>' : '') +
           (id === 'rs' ? '<p class="muted" style="margin-top:10px">The sentence was: “' + esc(item) + '”</p>' : '');
         if (az1) renderAzure(document.getElementById('azbox'), az1);
@@ -2439,7 +2556,7 @@
           var star = d.star || {};
           fb.innerHTML =
             '<div class="iv-score"><b class="' + scoreCls(d.score) + '">' + d.score + '</b><span>' + esc(d.verdict) + '</span></div>' +
-            (isStar ? '<div class="star">' + ['situation', 'task', 'action', 'result'].map(function(k){ return '<span class="' + (star[k] ? 'ok' : 'no') + '">' + (star[k] ? '✓ ' : '✗ ') + k[0].toUpperCase() + k.slice(1) + '</span>'; }).join('') + '</div>' : '') +
+            (isStar ? '<div class="star-parts">' + ['situation', 'task', 'action', 'result'].map(function(k){ return '<span class="' + (star[k] ? 'ok' : 'no') + '">' + (star[k] ? '✓ ' : '✗ ') + k[0].toUpperCase() + k.slice(1) + '</span>'; }).join('') + '</div>' : '') +
             '<p class="count" style="margin-top:12px">What worked</p><ul class="tiplist good">' + (d.strengths || []).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
             '<p class="count" style="margin-top:10px">To improve</p><ul class="tiplist">' + (d.improve || []).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
             '<div class="coach better-ans"><p class="count">Your answer, improved</p><p>' + esc(d.better_answer) + '</p>' +
@@ -2542,13 +2659,13 @@
       '<h1 class="title">Your level</h1>' +
       levelCard().replace('<a class="card pad my-level" href="#/exam">', '<div class="card pad my-level">').replace(/<\/a>$/, '</div>') +
       (nx ? '<article class="card pad" style="margin-top:14px"><h2 class="section-title" style="margin-top:0">' + esc(nx.name) + ' exam</h2>' +
-        '<p>About 10 minutes in three parts: a listening and vocabulary quiz (30%), reading three sentences aloud (20%) and answering three questions out loud (50%). Score <b>80% or more</b> to move up to ' + esc(nx.name) + '.</p>' +
+        '<p>About 10 minutes in three parts: a listening and vocabulary quiz (30%), reading three sentences aloud (20%) and answering three questions out loud (50%). Score <b>80% or more</b>, with at least 70% in the speaking part, to move up to ' + esc(nx.name) + '.</p>' +
         '<p class="heard" style="text-align:left">You can take one exam a week. Find a quiet place, and use headphones if you can.</p>' +
         (wait ? '<button class="btn" disabled>Available from ' + esc(niceDate(wait)) + '</button>' : '<a class="btn primary" href="#/exam/levelup">Start the exam' + I.chev + '</a>') +
         '</article>' : '') +
       ((lv.history || []).length ? '<h2 class="section-title">Your results</h2><div class="phrase-list">' + lv.history.slice().reverse().map(function(h){
         var d = new Date(h.date);
-        return '<div class="card phrase"><div><b>' + (h.kind === 'placement' ? 'Placement test: ' + esc(levelById(h.level).name) : esc(levelById(h.target).name) + ' exam: ' + h.score + '% · ' + (h.passed ? 'Passed' : 'Not yet')) + '</b>' +
+        return '<div class="card phrase"><div><b>' + (h.kind === 'placement' ? 'Placement test: ' + esc(levelById(h.level).name) : esc(levelById(h.target).name) + ' exam: ' + h.score + '% · ' + (h.passed ? 'Passed' : h.speakMin ? 'Not yet (speaking under ' + h.speakMin + '%)' : 'Not yet')) + '</b>' +
           '<span>' + esc(niceDate(d)) + ' · quiz ' + h.parts.quiz + '%' + (h.parts.read != null ? ' · reading ' + h.parts.read + '%' : '') + ' · speaking ' + h.parts.speak + '%</span></div></div>';
       }).join('') + '</div>' : '') +
       '<p style="margin-top:18px"><a class="btn ghost" href="#/english">Learning a different English?</a></p>'
@@ -2556,10 +2673,26 @@
   }
 
   // One exam from start to finish: kind 'placement' (decides your starting level) or 'levelup'.
+  var EXAM_KEY = 'aj-english-exam';
+  // An unfinished exam saved on this phone (same person, same kind, inside the server's 3 hours).
+  function examSaved(kind){
+    try {
+      var x = JSON.parse(localStorage.getItem(EXAM_KEY) || 'null');
+      return x && x.kind === kind && x.uid === ((me && me.uid) || '') && x.paper && Date.now() - x.at < 170 * 60e3 ? x : null;
+    } catch(e) { return null; }
+  }
   function examRun(kind){
     setTab('learn');
-    var paper = null, step = 0, picks = [], reads = [], answers = [];
+    var paper = null, step = 0, picks = [], reads = [], answers = [], phase = 'quiz', startedAt = Date.now();
     var placement = kind === 'placement';
+    function keep(p){
+      phase = p;
+      try {
+        localStorage.setItem(EXAM_KEY, JSON.stringify({ kind: kind, uid: (me && me.uid) || '', at: startedAt, paper: paper, phase: phase, step: step, picks: picks,
+          reads: reads.map(function(r){ return r ? { pron: r.pron } : null; }), answers: answers }));
+      } catch(e) {}
+    }
+    function forget(){ try { localStorage.removeItem(EXAM_KEY); } catch(e) {} }
     var eng = ENGLISHES[myEnglish()];
     function total(){ return paper.quiz.length + paper.read.length + paper.speak.length; }
     function header(n, label){
@@ -2575,14 +2708,16 @@
         '<h1 class="title">' + (placement ? 'Find your level' : esc(nx ? nx.name : '') + ' exam') + '</h1>' +
         '<p class="lede">' + (placement
           ? 'A short test to find where you should start: <b>Beginner</b>, <b>Intermediate</b>, <b>Advanced</b> or <b>Leadership</b>. Your lessons and conversations will match your level, and each week you can take an exam to move up.'
-          : 'Score 80% or more to move up to ' + esc(nx ? nx.name : '') + '. You can take one exam a week.') + '</p>' +
+          : 'Score 80% or more, with at least 70% in the speaking part, to move up to ' + esc(nx ? nx.name : '') + '. You can take one exam a week.') + '</p>' +
         '<div class="card pad exam-parts">' +
           '<div><span class="num">1</span><span><b>Listening and vocabulary quiz</b><span>' + (placement ? '12' : '10') + ' questions - tap the answer</span></span></div>' +
-          '<div><span class="num">2</span><span><b>Read aloud</b><span>3 sentences, scored for pronunciation</span></span></div>' +
+          '<div><span class="num">2</span><span><b>Read aloud</b><span>3 sentences, scored for pronunciation. If your microphone won\'t work, you can skip them.</span></span></div>' +
           '<div><span class="num">3</span><span><b>Speak</b><span>Answer 3 questions out loud. You have 1 minute for each answer - aim for 30 to 60 seconds. A timer shows the time left.</span></span></div>' +
         '</div>' +
         '<p class="heard" style="text-align:left;margin-top:12px">Find a quiet place, hold the phone about 20 cm away, and use headphones for the listening questions if you can.</p>' +
-        '<div class="row" style="margin-top:16px"><button class="btn primary" id="start">Start' + I.chev + '</button></div>' +
+        '<div class="row" style="margin-top:16px"><button class="btn primary" id="start">Start' + I.chev + '</button>' +
+          (placement && tryOpen() ? '<a class="btn ghost" href="#/talk/' + TRY_SCENE + '">Try a short conversation first</a>' : '') + '</div>' +
+        (placement && tryOpen() ? '<p class="heard" style="text-align:left;margin-top:10px">New here? Have a short practice conversation with your AI coach (' + tryLeft() + (tryLeft() === 1 ? ' reply' : ' replies') + '), then come back for the test.</p>' : '') +
         '<p class="auth-msg" id="msg" role="status"></p>'
       );
       var btn = document.getElementById('start'), msg = document.getElementById('msg');
@@ -2593,13 +2728,15 @@
           .then(function(d){
             if (d.error === 'too_soon') { msg.textContent = 'Your next exam is available from ' + niceDate(new Date(d.next)) + '.'; return; }
             if (d.error === 'already_placed') { location.hash = '#/exam'; return; }
+            if (d.error === 'daily_limit' || d.error === 'busy_today') { msg.textContent = 'Today\'s AI actions are used up, so the ' + (placement ? 'test' : 'exam') + ' can\'t be marked today. Please come back tomorrow - lessons and sound drills still work.'; return; }
             if (d.error || !d.quiz) throw new Error(d.error || 'exam');
-            paper = d; step = 0; quizStep();
+            paper = d; step = 0; picks = []; reads = []; answers = []; startedAt = Date.now(); quizStep();
           })
-          .catch(function(){ btn.disabled = false; msg.textContent = 'Couldn\'t start the exam - please check your internet and try again.'; });
+          .catch(function(){ btn.disabled = false; msg.textContent = 'Couldn\'t start the ' + (placement ? 'test' : 'exam') + ' - please check your internet and try again.'; });
       };
     }
     function quizStep(){
+      keep('quiz');
       var q = paper.quiz[step], chosen = null;
       render(header(step + 1, 'Quiz ' + (step + 1) + ' of ' + paper.quiz.length) +
         '<article class="card pad">' +
@@ -2625,16 +2762,21 @@
       };
     }
     function readStep(){
+      keep('read');
       var t = paper.read[step], n = paper.quiz.length + step + 1;
       render(header(n, 'Read aloud ' + (step + 1) + ' of ' + paper.read.length) +
         '<article class="card pad"><span class="count">Read this aloud</span><p class="phrase-en">' + esc(t) + '</p>' +
         '<div class="speak-zone" id="practice"></div>' +
-        '<div class="nav"><span></span><button class="btn primary" id="next" disabled>Next' + I.chev + '</button></div></article>');
+        '<div class="nav"><button class="btn ghost" id="skip" type="button">Skip</button><button class="btn primary" id="next"' + (reads[step] ? '' : ' disabled') + '>Next' + I.chev + '</button></div>' +
+        '<p class="heard" style="text-align:left;margin-top:10px">Microphone not working? Tap Skip. Your quiz and speaking answers then count for more.</p></article>');
       var next = document.getElementById('next');
-      practiceCard(document.getElementById('practice'), function(){ return t; }, function(res){ reads[step] = res; next.disabled = false; });
-      next.onclick = function(){ step++; if (step < paper.read.length) readStep(); else { step = 0; speakStep(); } };
+      function onward(){ step++; if (step < paper.read.length) readStep(); else { step = 0; speakStep(); } }
+      practiceCard(document.getElementById('practice'), function(){ return t; }, function(res){ reads[step] = res; next.disabled = false; keep('read'); });
+      next.onclick = onward;
+      document.getElementById('skip').onclick = function(){ reads[step] = null; onward(); };
     }
     function speakStep(){
+      keep('speak');
       var q = paper.speak[step], n = paper.quiz.length + paper.read.length + step + 1;
       render(header(n, 'Speak ' + (step + 1) + ' of ' + paper.speak.length) +
         '<article class="card pad"><span class="count">Answer out loud - you have 1 minute (aim for 30 to 60 seconds)</span><p class="q-prompt">' + esc(q) + '</p>' +
@@ -2679,21 +2821,29 @@
       };
     }
     function submit(){
+      keep('submit');
       render(header(total(), 'Marking') + '<article class="card pad done"><div class="typing" style="margin:10px auto"><i></i><i></i><i></i></div><p class="lede">Marking your exam…</p></article>');
       apiFetch(TALK_API + '/exam/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quiz: picks, read: reads.map(function(r){ return r ? r.pron : null; }), speak: answers }) })
         .then(function(r){ return r.json(); })
         .then(function(d){
           if (d.error || d.score == null) throw new Error(d.error || 'exam');
+          forget();
           saveProfile(Object.assign({ uid: me.uid }, d.profile));
           state.test = { date: new Date().toLocaleDateString(), cefr: d.cefr, grammar: d.grammar, vocabulary: d.vocabulary, coherence: d.coherence, pron: d.parts.read };
           save(); markActive();
           result(d);
         })
         .catch(function(e){
-          render(header(total(), 'Marking') + '<article class="card pad"><p>' + (String(e.message) === 'no_exam' ? 'This exam has timed out (exams must be finished within 3 hours). Please start again.' : 'Couldn\'t mark your exam - please check your internet and try again.') + '</p>' +
-            '<div class="row" style="margin-top:14px">' + (String(e.message) === 'no_exam' ? '<a class="btn primary" href="#/exam">Back</a>' : '<button class="btn primary" id="retry">Try again</button>') + '</div></article>');
+          var why = String(e && e.message), gone = why === 'no_exam', full = why === 'daily_limit' || why === 'busy_today';
+          if (gone) forget();
+          render(header(total(), 'Marking') + '<article class="card pad"><p>' +
+            (gone ? 'This exam has timed out (exams must be finished within 3 hours). Please start again.'
+              : full ? 'Today\'s AI actions are used up, so your answers can\'t be marked right now. They are saved on this phone. Tap Try again after ' + esc(resetTime()) + ', when the actions reset. An exam must be finished within 3 hours of starting.'
+              : 'Couldn\'t mark your exam - please check your internet and try again. Your answers are saved on this phone.') + '</p>' +
+            '<div class="row" style="margin-top:14px">' + (gone ? '<button class="btn primary" id="again">Start again</button>' : '<button class="btn primary" id="retry">Try again</button>') + '</div></article>');
           var r = document.getElementById('retry'); if (r) r.onclick = submit;
+          var a = document.getElementById('again'); if (a) a.onclick = function(){ if (placement) intro(); else location.hash = '#/exam'; };
         });
     }
     function result(d){
@@ -2701,7 +2851,9 @@
       var head = placement
         ? '<span class="eyebrow">Your starting level</span><div class="big">' + esc(lvl.name) + '</div><p class="lede">' + esc(lvl.about) + ' · CEFR ' + esc(d.cefr || lvl.cefr) + '</p>'
         : '<span class="eyebrow">' + esc(levelById(d.target).name) + ' exam</span><div class="big">' + d.score + '%</div>' +
-          (d.passed ? '<p class="pass-msg good">Passed! You are now <b>' + esc(lvl.name) + '</b>.</p>' : '<p class="pass-msg">Not yet - you need 80%. You can try again from <b>' + (next ? esc(niceDate(next)) : 'next week') + '</b>.</p>');
+          (d.passed ? '<p class="pass-msg good">Passed! You are now <b>' + esc(lvl.name) + '</b>.</p>'
+            : '<p class="pass-msg">' + (d.speakMin ? 'Not yet - your total is high enough, but the speaking part must be at least ' + d.speakMin + '% (yours was ' + d.parts.speak + '%).' : 'Not yet - you need 80%.') +
+              ' You can try again from <b>' + (next ? esc(niceDate(next)) : 'next week') + '</b>.</p>');
       render(
         '<article class="card pad done exam-result">' + head + '<p>' + esc(d.summary) + '</p></article>' +
         (placement ? pushCard() : '') +
@@ -2719,6 +2871,14 @@
       // The placement test runs at "#/", where a link to "#/" would change nothing - so route directly.
       document.getElementById('go').onclick = function(){ if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/'; };
       bindPushCard();
+    }
+    // Carry on an unfinished exam (the page was left, or the app was closed) instead of starting again.
+    var old = examSaved(kind);
+    if (old) {
+      paper = old.paper; step = old.step || 0; picks = old.picks || []; reads = old.reads || []; answers = old.answers || []; startedAt = old.at;
+      var resume = { quiz: quizStep, read: readStep, speak: speakStep, submit: submit }[old.phase];
+      if (resume && paper.quiz && paper.read && paper.speak) { toast('Carrying on from where you stopped.'); return resume(); }
+      forget();
     }
     intro();
   }
@@ -2939,7 +3099,11 @@
     return (me ? me.getIdToken().catch(function(){ return ''; }) : Promise.resolve('')).then(function(t){
       var h = Object.assign({}, opts.headers);
       if (t) { h.Authorization = 'Bearer ' + t; delete h['X-Access-Code']; }
-      return fetch(url, Object.assign({}, opts, { headers: h }));
+      // Give up if the server hasn't started to answer in 90 seconds (a streamed reply is not cut off once it starts).
+      var ac = window.AbortController && !opts.signal ? new AbortController() : null;
+      var timer = ac ? setTimeout(function(){ ac.abort(); }, 90000) : 0;
+      function clear(x){ clearTimeout(timer); return x; }
+      return fetch(url, Object.assign({}, opts, { headers: h }, ac ? { signal: ac.signal } : {})).then(clear, function(e){ clear(); throw e; });
     }).then(function(r){
       if ((r.headers.get('Content-Type') || '').indexOf('application/json') === 0 && !/\/(pron|tts)$/.test(url)) {
         r.clone().json().then(function(d){ if (d && typeof d.remaining === 'number') setQuota(d.remaining, d.limit); }).catch(function(){});
@@ -2948,7 +3112,7 @@
       if (r.status === 429) r.clone().json().then(function(d){
         if (d.error === 'busy_today') toast('English Coach is very busy today and the AI coach has paused until tomorrow. Lessons, slang and sound drills still work.');
         if (d.error === 'daily_limit') toast(/\/pron$/.test(url)
-          ? 'You\'ve reached today\'s limit for pronunciation checks. It resets tomorrow.'
+          ? 'You\'ve reached today\'s limit for sound-by-sound checks. It resets tomorrow - the quick word check still works.'
           : 'You\'ve used all of today\'s AI actions. They reset tomorrow - meanwhile, sound drills, lessons and slang still work.');
       }).catch(function(){});
       return r;
@@ -2976,7 +3140,7 @@
     var pct = Math.max(0, Math.min(100, Math.round(left / lim * 100)));
     return '<div class="card pad quota" data-quota><div class="chart-head"><b>AI actions today</b><span>' + left + ' of ' + lim + ' left</span></div>' +
       '<i class="qbar"><b class="' + (pct > 30 ? 'ok' : pct > 10 ? 'close' : 'miss') + '" style="width:' + pct + '%"></b></i>' +
-      '<p>Each coach reply, OET patient reply, IELTS marking, interview feedback, 1-minute check or level test uses one. Resets at ' + esc(resetTime()) + '. Drills, lessons and slang are unlimited.</p></div>';
+      '<p>Each coach reply, OET patient reply, IELTS marking, interview feedback, 1-minute check, level test or exam uses one. Resets at ' + esc(resetTime()) + '. Drills, lessons and slang are unlimited.</p></div>';
   }
   // Ask the server for the latest count (when Home or My account opens).
   function refreshQuota(){
@@ -3262,8 +3426,14 @@
     app.querySelector('#out').onclick = signOut;
     app.querySelector('#del').onclick = function(){
       if (!confirm('Delete your account and profile? This cannot be undone. (Your practice history on this phone stays until you clear it.)')) return;
-      apiFetch(TALK_API + '/deleteme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-        .then(function(){ return pushDisable(); })
+      msg.textContent = 'Deleting…';
+      // The sign-in must be recent before an account can be deleted: check that first, so nothing is half deleted.
+      me.getIdTokenResult().then(function(t){
+        if (t && t.authTime && Date.now() - new Date(t.authTime).getTime() > 4 * 60e3) { var err = new Error('recent'); err.code = 'auth/requires-recent-login'; throw err; }
+        return apiFetch(TALK_API + '/deleteme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok || !d.ok) throw new Error(d.error || 'delete'); }); })
+        .then(function(){ return Promise.resolve().then(pushDisable).catch(function(){}); })
         .then(function(){ return me.delete(); })
         .then(function(){ saveProfile(null); location.hash = '#/signin'; })
         .catch(function(e){
@@ -3451,7 +3621,14 @@
     );
   }
 
-  function talk(id){
+  // A new learner may have one short conversation before the placement test, so the first thing
+  // they do is speak. It uses the learner's normal daily AI actions - no extra allowance.
+  // Set TRY_TURNS to 0 to switch this off.
+  var TRY_SCENE = 'general', TRY_TURNS = 5;
+  function tryLeft(){ return Math.max(0, TRY_TURNS - (state.tryTurns || 0)); }
+  function tryOpen(){ return !!TALK_API && hasAccess() && !isGuest() && tryLeft() > 0 && !!sceneById(TRY_SCENE); }
+
+  function talk(id, tryOut){
     var s = sceneById(id);
     if (!s) return talkHome();
     if (!levelAllows(sceneMinLevel(id))) {
@@ -3468,13 +3645,15 @@
     render(
       '<section class="chat-view">' +
         '<header class="chat-top">' +
-          '<a class="icon-btn" href="#/talks/' + sectionOf(s.id).id + '" aria-label="Back to conversations">' + I.back + '</a>' +
+          (tryOut ? '<a class="icon-btn" href="#/" aria-label="Back to the placement test">' + I.back + '</a>'
+                  : '<a class="icon-btn" href="#/talks/' + sectionOf(s.id).id + '" aria-label="Back to conversations">' + I.back + '</a>') +
           '<span class="avatar">' + esc(initials(s.who)) + '</span>' +
           '<div class="who"><b>' + esc(s.who) + '</b><span>' + esc(s.title) + '</span></div>' +
           '<button class="icon-btn" id="restart" type="button" aria-label="Start over" title="Start over">' + I.restart + '</button>' +
         '</header>' +
         '<div class="chat-scroll" id="scroll"><div class="chat-inner" id="chat" aria-live="polite">' +
-          '<div class="day-note">Role-play · speak as you would at work. Words to improve are underlined - tap them.</div>' +
+          '<div class="day-note">' + (tryOut ? 'Try-out conversation · ' + tryLeft() + (tryLeft() === 1 ? ' reply' : ' replies') + ', then the placement test. Words to improve are underlined - tap them.'
+            : 'Role-play · speak as you would at work. Words to improve are underlined - tap them.') + '</div>' +
         '</div></div>' +
         '<div class="composer"><div class="composer-inner">' +
           '<div class="chips" id="chips"></div>' +
@@ -3587,6 +3766,7 @@
         x.onkeydown = function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSheet(issues[+x.dataset.i]); } };
       });
       var status = f.status === 'excellent' || !f.better ? 'excellent' : f.status === 'polish' ? 'polish' : 'fix';
+      if (status !== 'excellent') noteMistake(text, f.better, f.explain, s.title, status);
       var label = status === 'excellent' ? I.check + 'Excellent' : status === 'polish' ? I.spark + 'Could be stronger' : I.pencil + 'Needs a fix';
       var unplaced = issues.filter(function(x, i){ return m.placed.indexOf(i) < 0; });
       var coach = '';
@@ -3652,7 +3832,7 @@
       apiFetch(TALK_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Code': getCode() },
-        body: JSON.stringify({ level: userLevel(), scene: s.id, opening: s.opening, messages: history })
+        body: JSON.stringify({ level: tryOut ? 'intermediate' : userLevel(), scene: s.id, opening: s.opening, messages: history })
       }).then(function(r){
         if (!r.body || (r.headers.get('Content-Type') || '').indexOf('ndjson') < 0) {
           return r.json().catch(function(){ return { error: 'ai_error' }; });
@@ -3706,7 +3886,13 @@
         var st = (d.feedback || {}).status;
         logDay({ turns: 1, fluSum: st === 'excellent' ? 100 : st === 'polish' ? 80 : 50, speakSec: Math.round(secs || 0) });
         if (d.scores) logDay({ gvN: 1, gramSum: +d.scores.grammar || 0, vocabSum: +d.scores.vocabulary || 0 });
-        addVocab(text); markActive(); save();
+        addVocab(text); markActive();
+        if (tryOut) {
+          state.tryTurns = (state.tryTurns || 0) + 1;
+          if (tryLeft() > 0) note.textContent = tryLeft() + (tryLeft() === 1 ? ' reply' : ' replies') + ' left in this try-out';
+          else tryEnd();
+        }
+        save();
       }).catch(function(){
         dots.remove(); setBusy(false);
         failed(b, 'No internet connection? Please try again.');
@@ -3714,19 +3900,36 @@
       });
     }
 
+    // The try-out is over: no more replies here, and one button on to the placement test.
+    function tryEnd(){
+      showChips([]);
+      voiceRow.hidden = true; typeRow.hidden = true; note.textContent = '';
+      add(el('try-end', '<b>Well done - that was your first conversation.</b>' +
+        '<span>Now take the 10-minute placement test to find your level. After it, conversations are open every day.</span>' +
+        '<a class="btn primary" href="#/">Take the placement test' + I.chev + '</a>'));
+    }
+
     // Voice: tap to talk, tap again to stop. Words appear live in the chat as you speak.
     if (mic) mic.onclick = function(){
       if (busy) return;
       if (rec) { rec.stop(); return; }
       stopSpeech();
+      var blocked = false;
       var live = meMsg('…', true);
       mic.classList.add('live'); micLabel.innerHTML = waveHtml() + 'Listening… tap to stop';
       rec = listen({
         pauseMs: 1100,
         interim: function(t){ live.querySelector('p').textContent = t || '…'; down(); },
-        error: function(err){ if (err === 'not-allowed' || err === 'service-not-allowed') note.textContent = 'Microphone is blocked - please allow it for this site.'; },
+        error: function(err){ if (err === 'not-allowed' || err === 'service-not-allowed') blocked = true; },
         end: function(alts, secs, speaking){
           rec = null; mic.classList.remove('live');
+          // Microphone blocked: say so (not "didn't catch that") and open the typing box.
+          if (blocked) {
+            live.remove(); micLabel.textContent = 'Tap to speak';
+            voiceRow.hidden = true; typeRow.hidden = false;
+            note.textContent = 'Microphone is blocked - allow it for this site, or type your reply here.';
+            return;
+          }
           var text = alts[0] || '';
           if (!text.trim()) { live.remove(); micLabel.textContent = 'Didn\'t catch that - tap to try again'; return; }
           live.classList.remove('live'); live.querySelector('p').textContent = text;
@@ -3740,13 +3943,14 @@
     var toVoice = document.getElementById('toVoice');
     if (toVoice) toVoice.onclick = function(){ typeRow.hidden = true; voiceRow.hidden = false; };
     typeRow.onsubmit = function(e){ e.preventDefault(); send(input.value); };
-    document.getElementById('restart').onclick = function(){ if (rec) rec.abort(); talk(id); };
+    // In a try-out, restarting goes back through the router, so a finished try-out cannot be reopened.
+    document.getElementById('restart').onclick = function(){ if (rec) rec.abort(); if (tryOut) route(); else talk(id); };
 
     aiMsg(s.opening, malayalamHelp() ? nat(s, 'opening_ml') : '', s.say);
 
     // Load this scene into the server's cache while the learner reads the opening line,
     // so their first reply comes back as quickly as later ones.
-    if (TALK_API && hasAccess()) {
+    if (TALK_API && hasAccess() && !tryOut) {
       apiFetch(TALK_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Code': getCode() },
@@ -3815,7 +4019,7 @@
     if (g === 'verify') return verifyPage();
     if (g === 'profile' || (parts[0] === 'profile' && me)) return profilePage();
     if (g === 'english') return englishPage();
-    if (g === 'placement') return examRun('placement');
+    if (g === 'placement') return parts[0] === 'talk' && parts[1] === TRY_SCENE && tryOpen() ? talk(TRY_SCENE, true) : examRun('placement');
     if (parts[0] === 'signin') signinPage();
     else if (parts[0] === 'account') accountPage();
     else if (parts[0] === 'privacy' || parts[0] === 'terms') legalPage(parts[0]);
@@ -3844,6 +4048,7 @@
     else if (parts[0] === 'slang') slang();
     else if (parts[0] === 'everyday') everyday();
     else if (parts[0] === 'course') coursePage();
+    else if (parts[0] === 'mistakes') mistakesPage();
     else if (parts[0] === 'feedback') feedbackPage();
     else if (parts[0] === 'tips') tips();
     else home();
