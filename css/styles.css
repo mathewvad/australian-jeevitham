@@ -115,6 +115,16 @@ h1 [lang="ml"], h2 [lang="ml"], h3 [lang="ml"],
   line-height: 1.2 !important;
 }
 
+/* When lang="ml" sits on a heading or paragraph tag itself, the global rule
+   above would make it display:inline (it then runs into the item beside it
+   and loses its margins). Keep the normal block layout. A Malayalam word that
+   is wider than a very small screen (320 px) may wrap instead of pushing the
+   page sideways. Added 23 Dec 2026. */
+h1[lang="ml"], h2[lang="ml"], h3[lang="ml"], h4[lang="ml"], p[lang="ml"] {
+  display: block;
+  overflow-wrap: break-word;
+}
+
 /* =========================================================
    SIGNATURE: passport-stamp badge
    Used as section eyebrows / category tags - a small flat pill
@@ -222,6 +232,18 @@ nav .wrap{ display:flex; align-items:center; justify-content:space-between; heig
   }
   .nav-links.is-open{ transform:translateY(0); }
   .nav-cta{ width:100%; text-align:center; }
+}
+/* Phones narrower than 390 px: brand + menu button did not fit (the button
+   sat in the page margin, and off the right edge under 375 px). Tighten the
+   brand a little. Added 23 Dec 2026. */
+@media (max-width: 389px){
+  nav .wrap{ gap:8px; }
+  .brand{ gap:8px; letter-spacing:.08em; }
+}
+@media (max-width: 349px){
+  .brand{ font-size:.8rem; letter-spacing:.04em; }
+  .brand img{ height:38px; width:38px; }
+  .brand .mal{ font-size:.74rem; }
 }
 
 .panel ul, .panel ol{
@@ -377,7 +399,7 @@ h1,h2,h3{ font-family:var(--display); letter-spacing:-0.01em; }
   font-size:1.5rem; margin-bottom:16px; width:52px; height:52px; border-radius:16px;
   background:var(--card-accent-soft, var(--bg-alt)); display:flex; align-items:center; justify-content:center;
 }
-.crosslink-card h3{ font-size:1.1rem; margin-bottom:8px; }
+.crosslink-card h3, .crosslink-card h2{ font-size:1.1rem; margin-bottom:8px; }
 .crosslink-card p{ color:var(--fg-muted); font-size:0.94rem; }
 
 .crosslink-card.tint-coral{ --card-accent:var(--coral); --card-accent-soft:rgba(255,91,61,0.14); }
@@ -405,6 +427,8 @@ h1,h2,h3{ font-family:var(--display); letter-spacing:-0.01em; }
 .prose ol{ list-style:decimal; }
 .prose li{ margin-bottom:8px; }
 .prose a{ color:var(--ocean); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+/* FAQ questions (details > summary) on the guide pages: tap area of at least 44 px. Added 23 Dec 2026. */
+.prose details > summary{ padding:10px 0; cursor:pointer; }
 
 /* Resource/link cards used on jobs/migrate/explore/resources pages */
 .pass-card{
@@ -462,6 +486,14 @@ footer .copyright{ margin-top:10px; color:var(--fg-muted); font-size:0.82rem; }
   color:var(--ocean); margin-bottom:14px;
 }
 .subhero-title{ font-size:clamp(2rem, 4.4vw, 3.1rem); line-height:1.12; margin-bottom:16px; }
+/* Phones narrower than 400 px: a long Malayalam word in the main heading was
+   wider than the screen and its end was cut off (the header hides overflow, so
+   it did not show as sideways scroll). Make the heading a little smaller there:
+   about 26 px at 320, 30 px at 360, and the usual 32 px from 390 px up.
+   Added 23 Dec 2026. */
+@media (max-width:400px){
+  .subhero-title{ font-size:clamp(1.6rem, 8.2vw, 2rem); }
+}
 .subhero-tag{ color:var(--fg-muted); font-size:1.05rem; max-width:56ch; }
 .subhero-tag .mal{ display:block; margin-top:12px; color:var(--fg); }
 .last-updated{ margin-top:16px; font-family:var(--body); font-size:0.85rem; color:var(--fg-muted); }
