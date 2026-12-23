@@ -114,7 +114,7 @@
       <div id="fileBox" hidden>
         <div class="jp-bar" style="margin-bottom:0;">
           <button type="button" class="jp-btn primary" id="pick">Choose a file</button>
-          <input type="file" id="file" hidden>
+          <input type="file" id="file" aria-label="Choose a file" hidden>
           <span class="tl-note" id="fileInfo" style="margin:0;">Files are read on your device only. Up to 500 MB.</span>
         </div>
       </div>
@@ -130,8 +130,8 @@
       <div class="tl-card">
         <h2>HMAC</h2>
         <div class="jp-bar">
-          <input class="tl-input" id="hkey" spellcheck="false" placeholder="Secret key" style="flex:1; min-width:160px;">
-          <select class="jp-select" id="halg"><option>SHA-256</option><option>SHA-384</option><option>SHA-512</option><option>SHA-1</option></select>
+          <input class="tl-input" id="hkey" aria-label="HMAC secret key" spellcheck="false" placeholder="Secret key" style="flex:1; min-width:160px;">
+          <select class="jp-select" id="halg" aria-label="HMAC algorithm"><option>SHA-256</option><option>SHA-384</option><option>SHA-512</option><option>SHA-1</option></select>
         </div>
         <div class="tl-big" id="hout" style="min-height:52px;">-</div>
         <p class="tl-note">HMAC signs the text above (Text tab) with your secret key - used for webhooks and API signatures.</p>
